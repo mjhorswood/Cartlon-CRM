@@ -1,0 +1,66 @@
+:root {
+  --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #6b7385; --border: #e2e5eb;
+  --primary: #1f4e79; --warn: #b26a00; --warn-bg: #fff4e0; --bad: #b3261e; --bad-bg: #fdecea;
+  --ok: #1e7a3c; --ok-bg: #e6f4ea; --info-bg: #e8f0fe;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text); background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.app { max-width: 1200px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; }
+h1 { margin: 0; font-size: 1.6rem; }
+h2 { margin: 0 0 12px; font-size: 1.15rem; }
+.muted { color: var(--muted); }
+.small { font-size: 0.8rem; }
+.strong { font-weight: 600; }
+.header { display: flex; justify-content: space-between; align-items: center; }
+.header p { margin: 4px 0 0; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.stat { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; display: grid; }
+.stat-value { font-size: 1.8rem; font-weight: 700; }
+.stat.warn .stat-value { color: var(--warn); }
+.stat.bad .stat-value { color: var(--bad); }
+button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--border); background: #fff; cursor: pointer; }
+button:hover { background: #f0f2f5; }
+button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+button.primary:hover { filter: brightness(1.1); }
+button.primary:disabled { opacity: 0.6; }
+button.ghost { color: var(--bad); }
+button.link { border: none; background: none; padding: 0; text-align: left; color: inherit; }
+button.link:hover { text-decoration: underline; background: none; }
+input, select, textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; width: 100%; background: #fff; }
+.toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
+.toolbar input[type="search"] { flex: 1 1 260px; width: auto; }
+.toolbar select { width: auto; }
+.checkbox { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.checkbox input { width: auto; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: #f8f9fb; }
+tr.archived { opacity: 0.55; }
+.empty { padding: 24px 0; text-align: center; }
+.badge { padding: 3px 9px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
+.badge.active { background: var(--ok-bg); color: var(--ok); }
+.badge.expiring { background: var(--warn-bg); color: var(--warn); }
+.badge.expired { background: var(--bad-bg); color: var(--bad); }
+.badge.upcoming { background: var(--info-bg); color: var(--primary); }
+.reminders { border-left: 4px solid var(--warn); }
+.reminders ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.reminders li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.reminders li:last-child { border-bottom: none; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(20, 24, 33, 0.45); display: grid; place-items: center; padding: 16px; }
+.modal { background: #fff; border-radius: 12px; padding: 20px; width: min(640px, 100%); max-height: 90vh; overflow-y: auto; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.grid label { display: grid; gap: 4px; font-size: 0.9rem; font-weight: 500; }
+.grid .full { grid-column: 1 / -1; }
+.actions { display: flex; gap: 8px; margin-top: 16px; }
+.spacer { flex: 1; }
+.error { color: var(--bad); background: var(--bad-bg); padding: 8px 12px; border-radius: 6px; }
+@media (max-width: 640px) {
+  .grid { grid-template-columns: 1fr; }
+  .reminders li { grid-template-columns: 1fr; }
+}

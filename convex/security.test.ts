@@ -79,9 +79,11 @@ describe("signed-out callers are refused everywhere", () => {
   let t: T;
   let siteId: string;
   let licenceId: string;
+  let enquiryId: string;
   beforeEach(async () => {
     t = setup();
     siteId = await makeSite(t);
+    enquiryId = await t.run((ctx) => ctx.db.insert("enquiries", { companyName: "Prospect Ltd", status: "open" }));
     licenceId = await t.run((ctx) =>
       ctx.db.insert("licences", { ...licenceArgs(siteId), siteId: siteId as never, reminderDays: [60], archived: false }),
     );
@@ -109,6 +111,12 @@ describe("signed-out callers are refused everywhere", () => {
       ["members.list", () => t.query(api.members.list, {})],
       ["members.createInvite", () => t.mutation(api.members.createInvite, { email: "a@b.co", role: "admin" })],
       ["audit.list", () => t.query(api.audit.list, {})],
+      ["enquiries.list", () => t.query(api.enquiries.list, {})],
+      ["enquiries.get", () => t.query(api.enquiries.get, { id: enquiryId as never })],
+      ["enquiries.create", () => t.mutation(api.enquiries.create, { companyName: "X" })],
+      ["enquiries.update", () => t.mutation(api.enquiries.update, { id: enquiryId as never, companyName: "X" })],
+      ["enquiries.markLost", () => t.mutation(api.enquiries.markLost, { id: enquiryId as never })],
+      ["enquiries.reopen", () => t.mutation(api.enquiries.reopen, { id: enquiryId as never })],
     ];
     for (const [name, call] of calls) {
       await expectCode(call(), "UNAUTHENTICATED").catch((e) => {
@@ -279,5 +287,59 @@ describe("removing people and roles", () => {
     await expectCode(staff.as.mutation(api.licences.create, licenceArgs(siteId)), "FORBIDDEN");
     const log = await admin.as.query(api.audit.list, {});
     expect(log.some((e) => e.action === "member.role_change" && e.actorEmail === "admin@example.com")).toBe(true);
+  });
+});
+
+describe("interested parties", () => {
+  it("an enquiry can be added with just a name, then agreed: that creates the licence and starts move-in", async () => {
+    const t = setup();
+    const siteId = await makeSite(t);
+    const staff = await signedIn(t, "staff@example.com", "staff");
+    const id = await staff.as.mutation(api.enquiries.create, { companyName: "Prospect Ltd", followUpDate: "2027-01-10" });
+    expect((await staff.as.query(api.enquiries.list, {})).map((e) => e.companyName)).toEqual(["Prospect Ltd"]);
+
+    const licenceId = await staff.as.mutation(api.licences.create, { ...licenceArgs(siteId), companyName: "Prospect Ltd", enquiryId: id });
+    const enquiry = await staff.as.query(api.enquiries.get, { id });
+    expect(enquiry).toMatchObject({ status: "agreed", licenceId });
+    expect(await staff.as.query(api.enquiries.list, {})).toEqual([]);
+    expect((await staff.as.query(api.enquiries.list, { status: "agreed" })).length).toBe(1);
+
+    const lists = await staff.as.query(api.checklists.forLicence, { licenceId });
+    const agree = lists.move_in!.tasks.find((x: { stepKey: string }) => x.stepKey === "agree_terms")!;
+    expect(agree).toMatchObject({ status: "done", autoNote: "Ticked when the enquiry was marked as agreed" });
+
+    // Can't be agreed twice
+    await expectCode(
+      staff.as.mutation(api.licences.create, { ...licenceArgs(siteId), enquiryId: id }),
+      "CONFLICT",
+    );
+    const audit = await t.run((ctx) => ctx.db.query("auditLog").collect());
+    expect(audit.map((a) => a.action)).toEqual(expect.arrayContaining(["enquiry.create", "enquiry.agreed", "licence.create"]));
+  });
+
+  it("not proceeding, then reopened", async () => {
+    const t = setup();
+    const staff = await signedIn(t, "staff@example.com", "staff");
+    const id = await staff.as.mutation(api.enquiries.create, { companyName: "Maybe Ltd" });
+    await staff.as.mutation(api.enquiries.markLost, { id, reason: "Went elsewhere" });
+    expect(await staff.as.query(api.enquiries.get, { id })).toMatchObject({ status: "lost", lostReason: "Went elsewhere" });
+    await expectCode(staff.as.mutation(api.enquiries.markLost, { id }), "CONFLICT");
+    await staff.as.mutation(api.enquiries.reopen, { id });
+    const e = await staff.as.query(api.enquiries.get, { id });
+    expect(e?.status).toBe("open");
+    expect(e?.lostReason).toBeUndefined();
+  });
+
+  it("read-only users can see enquiries but not change them; input is validated", async () => {
+    const t = setup();
+    const staff = await signedIn(t, "staff@example.com", "staff");
+    const viewer = await signedIn(t, "viewer@example.com", "readonly");
+    const id = await staff.as.mutation(api.enquiries.create, { companyName: "Prospect Ltd" });
+    expect((await viewer.as.query(api.enquiries.list, {})).length).toBe(1);
+    await expectCode(viewer.as.mutation(api.enquiries.create, { companyName: "X" }), "FORBIDDEN");
+    await expectCode(viewer.as.mutation(api.enquiries.markLost, { id }), "FORBIDDEN");
+    await expectCode(staff.as.mutation(api.enquiries.create, { companyName: "  " }), "VALIDATION");
+    await expectCode(staff.as.mutation(api.enquiries.create, { companyName: "X", followUpDate: "31/12/2026" }), "VALIDATION");
+    await expectCode(staff.as.mutation(api.enquiries.create, { companyName: "X", contactEmail: "not-an-email" }), "VALIDATION");
   });
 });

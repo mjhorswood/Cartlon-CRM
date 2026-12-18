@@ -5,6 +5,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import type { LicenceStatus } from "../../convex/lib/dates";
 import { LicenceForm, type LicenceTab } from "../components/LicenceForm";
 import { useMe } from "../lib/me";
+import { Link } from "../lib/router";
 import { TasksPanel } from "../components/TasksPanel";
 import { LicenceTable } from "../components/LicenceTable";
 import { RemindersPanel } from "../components/RemindersPanel";
@@ -18,8 +19,17 @@ export function DashboardPage() {
   const [search, setSearch] = useState("");
   const [siteFilter, setSiteFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<LicenceStatus | "">("");
-  const [editing, setEditing] = useState<Editing>(null);
+  // /?licence=<id> opens that licence (e.g. straight after agreeing an enquiry).
+  const [editing, setEditing] = useState<Editing>(() => {
+    const id = new URLSearchParams(window.location.search).get("licence");
+    return id ? { mode: "edit", id: id as Id<"licences"> } : null;
+  });
+  const enquiries = useQuery(api.enquiries.list, {});
   const me = useMe();
+  const closeLicence = () => {
+    setEditing(null);
+    if (window.location.search) window.history.replaceState(null, "", "/");
+  };
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -56,6 +66,15 @@ export function DashboardPage() {
         <Stat label="Expiring within 2 months" value={counts.expiring} tone="warn" />
         <Stat label="Expired" value={counts.expired} tone="bad" />
         <Stat label="Upcoming" value={counts.upcoming} />
+        <Link to="/interested" className="stat stat-link">
+          <span className="stat-value">{enquiries?.length ?? 0}</span>
+          <span className="muted">
+            Interested
+            {enquiries?.some((e) => e.followUpDue) && (
+              <span className="overdue-text"> · {enquiries.filter((e) => e.followUpDue).length} to follow up</span>
+            )}
+          </span>
+        </Link>
       </section>
 
       <TasksPanel onOpen={(id, tab) => setEditing({ mode: "edit", id, tab })} />
@@ -109,7 +128,7 @@ export function DashboardPage() {
           key={editing.mode === "edit" ? editing.id : "new"}
           licenceId={editing.mode === "edit" ? editing.id : undefined}
           initialTab={editing.mode === "edit" ? editing.tab : undefined}
-          onClose={() => setEditing(null)}
+          onClose={closeLicence}
         />
       )}
     </>

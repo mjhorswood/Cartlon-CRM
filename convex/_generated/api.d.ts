@@ -7,6 +7,7 @@ import type * as audit from "../audit.js";
 import type * as auth from "../auth.js";
 import type * as checklists from "../checklists.js";
 import type * as crons from "../crons.js";
+import type * as enquiries from "../enquiries.js";
 import type * as http from "../http.js";
 import type * as lib_agreement from "../lib/agreement.js";
 import type * as lib_errors from "../lib/errors.js";
@@ -28,6 +29,7 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   checklists: typeof checklists;
   crons: typeof crons;
+  enquiries: typeof enquiries;
   http: typeof http;
   "lib/agreement": typeof lib_agreement;
   "lib/errors": typeof lib_errors;

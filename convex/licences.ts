@@ -149,15 +149,29 @@ export const get = query({
 });
 
 export const create = mutation({
-  args: { ...licenceFields, startMoveIn: v.optional(v.boolean()) },
-  handler: async (ctx, { startMoveIn, ...args }) => {
+  args: {
+    ...licenceFields,
+    startMoveIn: v.optional(v.boolean()),
+    /** Set when an interested party has said yes: marks that enquiry as agreed. */
+    enquiryId: v.optional(v.id("enquiries")),
+  },
+  handler: async (ctx, { startMoveIn, enquiryId, ...args }) => {
     const actor = await requireEditor(ctx);
     validate(args);
     if (!(await ctx.db.get(args.siteId))) fail("NOT_FOUND", "Site not found");
+    const enquiry = enquiryId ? await ctx.db.get(enquiryId) : null;
+    if (enquiryId && !enquiry) fail("NOT_FOUND", "Enquiry not found");
+    if (enquiry && enquiry.status !== "open") fail("CONFLICT", "This enquiry has already been agreed or closed");
     const id = await ctx.db.insert("licences", { ...normalise(args), archived: false });
     // New licensees get the move-in checklist straight away.
-    if (startMoveIn ?? true) await startMoveInFor(ctx, id);
+    if (startMoveIn ?? true) {
+      await startMoveInFor(ctx, id, enquiry ? "Ticked when the enquiry was marked as agreed" : undefined);
+    }
     await writeAudit(ctx, { actor, action: "licence.create", resourceType: "licence", resourceId: id, summary: args.companyName });
+    if (enquiry) {
+      await ctx.db.patch(enquiry._id, { status: "agreed", closedDate: todayInUk(), licenceId: id });
+      await writeAudit(ctx, { actor, action: "enquiry.agreed", resourceType: "enquiry", resourceId: enquiry._id, summary: args.companyName });
+    }
     // Raise any reminders that are already due (e.g. a licence ending soon).
     await ctx.scheduler.runAfter(0, internal.reminders.checkLicence, { licenceId: id });
     return id;

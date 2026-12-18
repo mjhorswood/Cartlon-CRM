@@ -39,14 +39,24 @@ const empty = {
   notes: "",
 };
 
+/** Starting values for a new licence, e.g. from an agreed enquiry. */
+export type LicencePrefill = Partial<typeof empty>;
+
 export function LicenceForm({
   licenceId,
   initialTab = "details",
   onClose,
+  prefill,
+  enquiryId,
+  onCreated,
 }: {
   licenceId?: Id<"licences">;
   initialTab?: LicenceTab;
   onClose: () => void;
+  prefill?: LicencePrefill;
+  /** Creating the licence marks this enquiry as agreed. */
+  enquiryId?: Id<"enquiries">;
+  onCreated?: (id: Id<"licences">) => void;
 }) {
   const canEdit = useCanEdit();
   const [tab, setTab] = useState<LicenceTab>(licenceId ? initialTab : "details");
@@ -58,7 +68,7 @@ export function LicenceForm({
   const update = useMutation(api.licences.update);
   const setArchived = useMutation(api.licences.setArchived);
 
-  const [form, setForm] = useState(empty);
+  const [form, setForm] = useState({ ...empty, ...prefill });
   const [newSiteName, setNewSiteName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -164,8 +174,9 @@ export function LicenceForm({
         await update({ id: licenceId, ...payload });
         setSaved(true);
       } else {
-        await create({ ...payload, startMoveIn });
-        onClose();
+        const id = await create({ ...payload, startMoveIn, enquiryId });
+        if (onCreated) onCreated(id);
+        else onClose();
       }
     } catch (err) {
       setError(errorMessage(err, "Something went wrong saving the licence"));
@@ -184,7 +195,9 @@ export function LicenceForm({
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <h2>{licenceId ? existing?.companyName ?? "Licence" : "New licence"}</h2>
+          <h2>
+            {licenceId ? existing?.companyName ?? "Licence" : enquiryId ? `Agreed: new licence for ${form.companyName}` : "New licence"}
+          </h2>
           {existing && (
             <span className="muted">
               {existing.siteName}, floor {existing.floor}, room {existing.room}
@@ -211,6 +224,12 @@ export function LicenceForm({
         ) : (
       <form onSubmit={onSubmit}>
         {existing && <AgreementReadiness readiness={existing.readiness} />}
+        {enquiryId && (
+          <p className="info-banner">
+            Filled in from the enquiry. Check the details and complete the rest. Saving creates the licence, marks the
+            enquiry as agreed and starts the move-in checklist.
+          </p>
+        )}
         <fieldset className="plain" disabled={!canEdit}>
 
         <div className="grid">

@@ -128,6 +128,38 @@ export default defineSchema({
     .index("by_company", ["companyName"]),
 
   /**
+   * An interested party: someone enquiring about a room who hasn't agreed
+   * terms yet. When they say yes it's marked "agreed" and becomes a licence
+   * (licenceId); if they don't go ahead it's marked "lost".
+   */
+  enquiries: defineTable({
+    companyName: v.string(),
+    contactName: v.optional(v.string()),
+    contactEmail: v.optional(v.string()),
+    contactPhone: v.optional(v.string()),
+    /** What they're interested in; any of these can be unknown at first. */
+    siteId: v.optional(v.id("sites")),
+    floor: v.optional(v.string()),
+    room: v.optional(v.string()),
+    /** Price quoted, in pence. */
+    rentalPence: v.optional(v.number()),
+    rentalFrequency: v.optional(rentalFrequency),
+    desiredStartDate: v.optional(v.string()),
+    /** Term they're after, in months, e.g. 12. */
+    termMonths: v.optional(v.number()),
+    /** How they heard about Carlton, e.g. website, referral, walk-in. */
+    source: v.optional(v.string()),
+    /** Next date someone should chase them. */
+    followUpDate: v.optional(v.string()),
+    notes: v.optional(v.string()),
+    status: v.union(v.literal("open"), v.literal("agreed"), v.literal("lost")),
+    /** Date it was agreed or lost (UK date). */
+    closedDate: v.optional(v.string()),
+    lostReason: v.optional(v.string()),
+    licenceId: v.optional(v.id("licences")),
+  }).index("by_status", ["status", "followUpDate"]),
+
+  /**
    * A reminder that a licence is approaching its end date. One is created
    * per (licence, end date, offset) so renewing a licence (changing its
    * end date) produces a fresh set of reminders.

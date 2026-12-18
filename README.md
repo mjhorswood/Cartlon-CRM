@@ -16,6 +16,14 @@ Licence management for Carlton Enterprises: every licence (the contract with a c
   - Reminders show at the top of the dashboard until someone dismisses them.
 - Licences can be **archived** rather than deleted.
 
+### Interested parties
+
+**Interested** in the top menu lists people enquiring about a room, before anything's agreed. Only a name is needed to start. You can add the contact details, the site, floor and room they want, the fee quoted, when they want to start and for how long, how they found Carlton, notes, and a **follow-up date**. The list is sorted by follow-up date. Follow-ups that are due are highlighted, and the dashboard shows how many there are.
+
+- **✓ Agreed: create licence** opens a new licence filled in from the enquiry. The end date comes from the start date and the term. Saving it creates the licence, marks the enquiry as agreed (with a link to the licence) and starts the move-in checklist, with "Agree terms" already ticked.
+- **Not proceeding** closes the enquiry, with an optional reason. It can be reopened later.
+- The **Agreed** and **Not proceeding** tabs keep the history.
+
 ### Move-in and move-out checklists
 
 These are built from Carlton's *"All centres new licensee checklist in and out"* sheet. Steps keep the sheet's numbers, and the templates live in `convex/lib/checklists.ts`.
@@ -239,6 +247,7 @@ src/
   App.tsx                     header, navigation and page routing
   lib/router.tsx              small path router (real page addresses)
   pages/DashboardPage.tsx     licences: stats, reminders, tasks, searchable table
+  pages/InterestedPage.tsx    interested parties (enquiries) before a licence
   pages/AccountPage.tsx       your account, change password
   pages/admin/                admin section (admins only): overview, users,
                               sites list + a page per site, settings, activity log

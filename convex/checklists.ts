@@ -95,7 +95,7 @@ async function setTask(
 }
 
 /** Called when a new licence is added with "start move-in checklist" ticked. */
-export async function startMoveInFor(ctx: MutationCtx, licenceId: Id<"licences">) {
+export async function startMoveInFor(ctx: MutationCtx, licenceId: Id<"licences">, agreedNote?: string) {
   const licence = await ctx.db.get(licenceId);
   if (!licence) fail("NOT_FOUND", "Licence not found");
   if (await findChecklist(ctx, licenceId, "move_in")) fail("CONFLICT", "This licence already has a move-in checklist");
@@ -104,7 +104,7 @@ export async function startMoveInFor(ctx: MutationCtx, licenceId: Id<"licences">
   await setTask(ctx, id, "agree_terms", {
     status: "done",
     doneDate: todayInUk(),
-    autoNote: "Ticked automatically when the licence was added",
+    autoNote: agreedNote ?? "Ticked automatically when the licence was added",
   });
   return id;
 }

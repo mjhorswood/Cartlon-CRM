@@ -26,10 +26,15 @@ export const AUDIT_ACTIONS = [
   "checklist.start",
   "checklist.task_update",
   "reminder.dismiss",
+  "enquiry.create",
+  "enquiry.update",
+  "enquiry.agreed",
+  "enquiry.lost",
+  "enquiry.reopen",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
-export const RESOURCE_TYPES = ["member", "invite", "settings", "site", "licence", "checklist", "task", "reminder"] as const;
+export const RESOURCE_TYPES = ["member", "invite", "settings", "site", "licence", "checklist", "task", "reminder", "enquiry"] as const;
 export type ResourceType = (typeof RESOURCE_TYPES)[number];
 
 export async function writeAudit(

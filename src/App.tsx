@@ -1,6 +1,7 @@
 import { AccountPage } from "./pages/AccountPage";
 import { AdminSection } from "./pages/admin/AdminSection";
 import { DashboardPage } from "./pages/DashboardPage";
+import { InterestedPage } from "./pages/InterestedPage";
 import { NotFound } from "./pages/NotFound";
 import { authClient } from "./lib/auth-client";
 import { useMe } from "./lib/me";
@@ -12,6 +13,7 @@ export default function App() {
 
   let page;
   if (path === "/") page = <DashboardPage />;
+  else if (path === "/interested") page = <InterestedPage />;
   else if (path === "/account") page = <AccountPage />;
   else if (path === "/admin" || path.startsWith("/admin/")) page = <AdminSection />;
   else page = <NotFound />;
@@ -26,6 +28,9 @@ export default function App() {
         <nav className="main-nav">
           <Link to="/" exact activeClassName="active">
             Licences
+          </Link>
+          <Link to="/interested" activeClassName="active">
+            Interested
           </Link>
           {me.role === "admin" && (
             <Link to="/admin" activeClassName="active">

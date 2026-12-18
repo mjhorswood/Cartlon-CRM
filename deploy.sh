@@ -106,8 +106,9 @@ ok "Convex:   $VITE_CONVEX_URL"
 # ---------- 2. code ----------
 if [ "$PULL" = 1 ] && [ -d .git ]; then
   step "Getting the latest code"
-  # convex deploy regenerates convex/_generated; those changes are expected, so drop them.
-  git checkout -- convex/_generated 2>/dev/null || true
+  # convex deploy regenerates convex/_generated, and a manual `npm install` can
+  # rewrite package-lock.json. Both are expected, so drop those changes.
+  git checkout -- convex/_generated package-lock.json 2>/dev/null || true
   if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
     git status --short --untracked-files=no
     die "There are local changes to the files above. Commit or discard them, or run with --no-pull."

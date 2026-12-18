@@ -112,3 +112,15 @@ a.button:hover { background: var(--info-bg); }
 @media (max-width: 640px) {
   .tasks-panel li, .task-main { grid-template-columns: 1fr; }
 }
+
+/* Agreement readiness */
+.readiness { background: var(--warn-bg); border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
+.readiness.ok { background: var(--ok-bg); color: var(--ok); }
+.readiness-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 16px; margin-top: 8px; }
+.readiness ul { list-style: none; margin: 2px 0 0; padding: 0; font-size: 0.9rem; }
+.readiness li.warn { color: var(--warn); }
+.figures { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; background: var(--bg); padding: 8px 10px; border-radius: 6px; }
+.figures .checkbox { font-weight: 400; }
+.saved { color: var(--ok); }
+label .link { justify-self: start; color: var(--primary); }
+.grid label.checkbox, .figures label.checkbox { display: flex; gap: 6px; align-items: center; }

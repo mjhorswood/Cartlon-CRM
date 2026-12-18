@@ -2,9 +2,10 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
+import { isCompanyNumber } from "./lib/agreement";
 import { isIsoDate, licenceStatus, todayInUk } from "./lib/dates";
 import { rentalFrequency } from "./schema";
-import { checklistSummary, startMoveInFor } from "./checklists";
+import { agreementReadiness, checklistSummary, startMoveInFor } from "./checklists";
 
 /** Default reminders: 2 months, 1 month and 1 week before the end date. */
 export const DEFAULT_REMINDER_DAYS = [60, 30, 7];
@@ -22,8 +23,14 @@ const licenceFields = {
   contactName: v.optional(v.string()),
   contactEmail: v.optional(v.string()),
   contactPhone: v.optional(v.string()),
+  companyNumber: v.optional(v.string()),
+  registeredOffice: v.optional(v.string()),
+  signatoryName: v.optional(v.string()),
+  chargeVat: v.optional(v.boolean()),
   depositPence: v.optional(v.number()),
-  noticeMonths: v.optional(v.number()),
+  wifiPackage: v.optional(v.boolean()),
+  feeCommencementDate: v.optional(v.string()),
+  noticeWeeks: v.optional(v.number()),
   notes: v.optional(v.string()),
 };
 
@@ -36,7 +43,9 @@ type LicenceInput = {
   endDate: string;
   reminderDays?: number[];
   depositPence?: number;
-  noticeMonths?: number;
+  noticeWeeks?: number;
+  companyNumber?: string;
+  feeCommencementDate?: string;
 };
 
 function validate(input: LicenceInput) {
@@ -54,8 +63,14 @@ function validate(input: LicenceInput) {
   if (input.depositPence !== undefined && (!Number.isInteger(input.depositPence) || input.depositPence < 0)) {
     throw new ConvexError("Deposit must be a positive amount");
   }
-  if (input.noticeMonths !== undefined && (!Number.isInteger(input.noticeMonths) || input.noticeMonths < 0 || input.noticeMonths > 24)) {
-    throw new ConvexError("Notice period must be a whole number of months");
+  if (input.noticeWeeks !== undefined && (!Number.isInteger(input.noticeWeeks) || input.noticeWeeks < 0 || input.noticeWeeks > 104)) {
+    throw new ConvexError("Notice period must be a whole number of weeks");
+  }
+  if (input.companyNumber?.trim() && !isCompanyNumber(input.companyNumber)) {
+    throw new ConvexError("Company number should be 8 characters, e.g. 01234567 or SC123456");
+  }
+  if (input.feeCommencementDate && !isIsoDate(input.feeCommencementDate)) {
+    throw new ConvexError("Fee commencement date is invalid");
   }
   const days = input.reminderDays ?? DEFAULT_REMINDER_DAYS;
   if (days.some((d) => !Number.isInteger(d) || d < 0 || d > 730)) {
@@ -64,7 +79,14 @@ function validate(input: LicenceInput) {
 }
 
 function normalise<
-  T extends LicenceInput & { contactName?: string; contactEmail?: string; contactPhone?: string; notes?: string },
+  T extends LicenceInput & {
+    contactName?: string;
+    contactEmail?: string;
+    contactPhone?: string;
+    registeredOffice?: string;
+    signatoryName?: string;
+    notes?: string;
+  },
 >(
   input: T,
 ) {
@@ -77,6 +99,10 @@ function normalise<
     contactName: input.contactName?.trim() || undefined,
     contactEmail: input.contactEmail?.trim() || undefined,
     contactPhone: input.contactPhone?.trim() || undefined,
+    companyNumber: input.companyNumber?.trim().toUpperCase() || undefined,
+    registeredOffice: input.registeredOffice?.trim() || undefined,
+    signatoryName: input.signatoryName?.trim() || undefined,
+    feeCommencementDate: input.feeCommencementDate || undefined,
     notes: input.notes?.trim() || undefined,
   };
 }
@@ -115,7 +141,8 @@ export const get = query({
   args: { id: v.id("licences") },
   handler: async (ctx, { id }) => {
     const licence = await ctx.db.get(id);
-    return licence ? await withSite(ctx, licence, todayInUk()) : null;
+    if (!licence) return null;
+    return { ...(await withSite(ctx, licence, todayInUk())), readiness: await agreementReadiness(ctx, licence) };
   },
 });
 

@@ -3,7 +3,8 @@ import { ConvexError } from "convex/values";
 import { useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import { addMonths, todayInUk } from "../../convex/lib/dates";
+import { earliestLeavingDate } from "../../convex/lib/agreement";
+import { todayInUk } from "../../convex/lib/dates";
 import { formatUkDate } from "../format";
 import { Checklist } from "./Checklist";
 
@@ -36,7 +37,7 @@ export function LicenceChecklists({
         </button>
       </div>
     ) : (
-      <GiveNotice licenceId={licenceId} noticeMonths={licence.noticeMonths} />
+      <GiveNotice licenceId={licenceId} noticeWeeks={licence.noticeWeeks} endDate={licence.endDate} />
     );
   }
 
@@ -89,12 +90,20 @@ export function LicenceChecklists({
   );
 }
 
-function GiveNotice({ licenceId, noticeMonths }: { licenceId: Id<"licences">; noticeMonths?: number }) {
+function GiveNotice({
+  licenceId,
+  noticeWeeks,
+  endDate,
+}: {
+  licenceId: Id<"licences">;
+  noticeWeeks?: number;
+  endDate: string;
+}) {
   const giveNotice = useMutation(api.checklists.giveNotice);
   const [noticeDate, setNoticeDate] = useState(todayInUk());
   const [vacateDate, setVacateDate] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const earliest = noticeMonths && noticeDate ? addMonths(noticeDate, noticeMonths) : undefined;
+  const earliest = noticeWeeks && noticeDate ? earliestLeavingDate(noticeDate, noticeWeeks, endDate) : undefined;
 
   return (
     <form
@@ -126,11 +135,12 @@ function GiveNotice({ licenceId, noticeMonths }: { licenceId: Id<"licences">; no
       </div>
       {earliest && (
         <p className={`small ${vacateDate && vacateDate < earliest ? "error" : "muted"}`}>
-          Licence notice period is {noticeMonths} month(s): earliest leaving date {formatUkDate(earliest)}.
+          {noticeWeeks} weeks&apos; notice, and notice can&apos;t shorten a term ending {formatUkDate(endDate)}: earliest
+          leaving date {formatUkDate(earliest)}.
           {vacateDate && vacateDate < earliest && " This is short notice. Check the licence terms."}
         </p>
       )}
-      {!noticeMonths && <p className="small muted">Add the notice period on the Details tab to have it checked automatically.</p>}
+      {!noticeWeeks && <p className="small muted">Add the notice period on the Details tab to have it checked automatically.</p>}
       {error && <p className="error">{error}</p>}
       <div className="actions">
         <span className="spacer" />

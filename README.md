@@ -38,6 +38,29 @@ What happens automatically:
 | Dashboard | *Tasks due this week* lists overdue and upcoming steps across all licences. The licence table shows each open checklist's progress. |
 | Finishing | Expiry reminders stop once notice is given. Completing the move-out checklist archives the licence. |
 
+### Licence agreement: ready to issue?
+
+The fields come from the standard *Licence agreement for the supply of office facilities* (Austen House draft, 2026). The licence's **Details** tab shows what's still missing, and checklist step 2 (*Issue licence*) can't be ticked until it's all filled in.
+
+| Agreement wording | Where it comes from |
+|---|---|
+| Parties (1): licensor name, company no., registered office | Settings → Licensor details |
+| Parties (2): licensee name, company no., registered office | Licence |
+| *Building*: name, address, Land Registry title | Settings → Sites |
+| *Property: Office xx* | Licence → room |
+| *Licence Fee*: £x plus £y VAT per month, total £z | Licence fee (ex VAT) + "plus VAT" tick box, calculated |
+| *2 months deposit of £* | Deposit (one-click "use 2 months") |
+| *WIFI £35.00 + £7.00 VAT = £42.00* | WiFi package tick box |
+| *Licence Fee Commencement Date* | Licence |
+| *Licence Period* from … / clause 4.1(a) end | Start date / end date |
+| Clause 4.1(c) eight weeks' notice | Notice period (weeks), default 8 |
+| Clause 5.1(a) notices: attention of, email, backup email | Settings → Licensor details |
+| Signature block: signed by or on behalf of | Licence → signed for the licensee by |
+
+When notice is given, the earliest leaving date is the later of *notice + notice period* and the end date, because the agreement says notice can't shorten the agreed term.
+
+Under **Settings**, *Add / complete Carlton's 4 sites* creates Austen House (AH), Chiltern House (CH), Dorney House (DH) and St Martin's House (SMH) with the checklist rules. *Fill blanks from the standard agreement* adds the licensor details. Neither button overwrites anything already entered.
+
 One step was added to the sheet: **Return deposit**, after Toby's assessment, with a date-paid field.
 
 ## Getting started

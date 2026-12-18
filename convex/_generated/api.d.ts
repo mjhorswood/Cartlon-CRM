@@ -4,6 +4,7 @@
  */
 import type * as checklists from "../checklists.js";
 import type * as crons from "../crons.js";
+import type * as lib_agreement from "../lib/agreement.js";
 import type * as lib_checklists from "../lib/checklists.js";
 import type * as lib_dates from "../lib/dates.js";
 import type * as licences from "../licences.js";
@@ -16,6 +17,7 @@ import type { ApiFromModules, FilterApi, FunctionReference } from "convex/server
 declare const fullApi: ApiFromModules<{
   checklists: typeof checklists;
   crons: typeof crons;
+  "lib/agreement": typeof lib_agreement;
   "lib/checklists": typeof lib_checklists;
   "lib/dates": typeof lib_dates;
   licences: typeof licences;

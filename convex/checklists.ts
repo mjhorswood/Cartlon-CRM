@@ -11,7 +11,23 @@ import {
   type ChecklistKind,
   type SiteConfig,
 } from "./lib/checklists";
-import { addDays, addMonths, formatUkDate, isIsoDate, todayInUk } from "./lib/dates";
+import { addDays, formatUkDate, isIsoDate, todayInUk } from "./lib/dates";
+import { earliestLeavingDate, issueReadiness, missingForIssue } from "./lib/agreement";
+
+/** What's still needed before the licence agreement can be issued. */
+export async function agreementReadiness(ctx: QueryCtx, licence: Doc<"licences">) {
+  const site = await ctx.db.get(licence.siteId);
+  const settings = (await ctx.db.query("settings").first()) ?? {};
+  const items = issueReadiness(licence, site, settings);
+  return { items, missing: missingForIssue(items) };
+}
+
+/** Step 2 "Issue licence" also waits for the agreement details to be complete. */
+async function extraBlockers(ctx: QueryCtx, licence: Doc<"licences"> | null, stepKey: string) {
+  if (stepKey !== "issue_licence" || !licence) return [];
+  const { missing } = await agreementReadiness(ctx, licence);
+  return missing.length ? [`Agreement details: ${missing.join(", ")}`] : [];
+}
 
 const NOT_APPLICABLE_NOTE = "Not needed at this site (see site settings)";
 
@@ -110,14 +126,14 @@ export const giveNotice = mutation({
 
     // Check the notice against the licence terms and leave a note on step 19.
     let warning: string | undefined;
-    if (licence.noticeMonths) {
-      const earliest = addMonths(noticeDate, licence.noticeMonths);
+    if (licence.noticeWeeks) {
+      const earliest = earliestLeavingDate(noticeDate, licence.noticeWeeks, licence.endDate);
       warning =
         vacateDate < earliest
-          ? `Short notice: with ${licence.noticeMonths} month(s) notice the earliest leaving date is ${formatUkDate(earliest)}.`
+          ? `Short notice: with ${licence.noticeWeeks} weeks' notice and a term ending ${formatUkDate(licence.endDate)}, the earliest leaving date is ${formatUkDate(earliest)}.`
           : undefined;
       await setTask(ctx, id, "notice_check", {
-        autoNote: warning ?? `Notice period OK (${licence.noticeMonths} month(s); earliest leaving date ${formatUkDate(earliest)}).`,
+        autoNote: warning ?? `Notice OK (${licence.noticeWeeks} weeks; earliest leaving date ${formatUkDate(earliest)}).`,
       });
     }
 
@@ -172,7 +188,10 @@ export const updateTask = mutation({
     if (status && status !== task.status) {
       const all = await tasksOf(ctx, checklist._id);
       if (status === "done") {
-        const waiting = blockers(checklist.kind, task.stepKey, all);
+        const waiting = [
+          ...blockers(checklist.kind, task.stepKey, all),
+          ...(await extraBlockers(ctx, await ctx.db.get(task.licenceId), task.stepKey)),
+        ];
         if (waiting.length) throw new ConvexError(`Finish these first: ${waiting.join("; ")}`);
         patch.doneDate = patch.doneDate ?? task.doneDate ?? todayInUk();
       }
@@ -231,7 +250,13 @@ export const resync = internalMutation({
   },
 });
 
-function describe(kind: ChecklistKind, task: Doc<"checklistTasks">, all: Doc<"checklistTasks">[], today: string) {
+function describe(
+  kind: ChecklistKind,
+  task: Doc<"checklistTasks">,
+  all: Doc<"checklistTasks">[],
+  today: string,
+  extra: string[] = [],
+) {
   const step = templateStep(kind, task.stepKey);
   return {
     ...task,
@@ -243,7 +268,7 @@ function describe(kind: ChecklistKind, task: Doc<"checklistTasks">, all: Doc<"ch
     trackPayment: !!step?.trackPayment,
     referenceLabel: step?.referenceLabel,
     action: step?.action,
-    blockedBy: task.status === "todo" ? blockers(kind, task.stepKey, all) : [],
+    blockedBy: task.status === "todo" ? [...blockers(kind, task.stepKey, all), ...extra] : [],
     overdue: task.status === "todo" && !!task.dueDate && task.dueDate < today,
   };
 }
@@ -257,11 +282,17 @@ export const forLicence = query({
       move_in: null,
       move_out: null,
     };
+    const licence = await ctx.db.get(licenceId);
     for (const kind of ["move_in", "move_out"] as const) {
       const checklist = await findChecklist(ctx, licenceId, kind);
       if (!checklist) continue;
       const tasks = await tasksOf(ctx, checklist._id);
-      result[kind] = { ...checklist, tasks: tasks.map((t) => describe(kind, t, tasks, today)) };
+      const described = [];
+      for (const t of tasks) {
+        const extra = t.status === "todo" ? await extraBlockers(ctx, licence, t.stepKey) : [];
+        described.push(describe(kind, t, tasks, today, extra));
+      }
+      result[kind] = { ...checklist, tasks: described };
     }
     return result;
   },
@@ -295,7 +326,9 @@ export const dueSoon = query({
         critical: !!step?.critical,
         dueDate: task.dueDate,
         overdue: task.dueDate < today,
-        blocked: blockers(checklist.kind, task.stepKey, all).length > 0,
+        blocked:
+          blockers(checklist.kind, task.stepKey, all).length > 0 ||
+          (await extraBlockers(ctx, licence, task.stepKey)).length > 0,
         companyName: licence.companyName,
         siteName: site?.code || site?.name || "",
         room: licence.room,

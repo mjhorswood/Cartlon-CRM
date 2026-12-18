@@ -18,6 +18,10 @@ export default defineSchema({
     /** Short code used by staff, e.g. "AH", "CH", "DH", "SMH". */
     code: v.optional(v.string()),
     address: v.optional(v.string()),
+    /** Name used in the agreement title, e.g. "Austen House Business Centre". */
+    centreName: v.optional(v.string()),
+    /** Land Registry title number, quoted in the agreement's "Building" definition. */
+    landRegistryTitle: v.optional(v.string()),
     /** Site has car parking: adds the parking & permit checklist steps. */
     hasParking: v.optional(v.boolean()),
     /** Office door signs are ordered via K & S at this site. */
@@ -32,6 +36,14 @@ export default defineSchema({
     itContactName: v.optional(v.string()),
     itContactEmail: v.optional(v.string()),
     headOfficeEmail: v.optional(v.string()),
+    // Licensor details printed in every licence agreement.
+    licensorName: v.optional(v.string()),
+    licensorCompanyNumber: v.optional(v.string()),
+    licensorRegisteredOffice: v.optional(v.string()),
+    /** Clause 5.1(a): "marked for the attention of ...". */
+    noticeContacts: v.optional(v.string()),
+    noticeEmail: v.optional(v.string()),
+    noticeFallbackEmail: v.optional(v.string()),
   }),
 
   /**
@@ -56,10 +68,21 @@ export default defineSchema({
     contactName: v.optional(v.string()),
     contactEmail: v.optional(v.string()),
     contactPhone: v.optional(v.string()),
-    /** Deposit held, in pence. */
+    // Licensee details needed for the agreement ("Parties (2)").
+    companyNumber: v.optional(v.string()),
+    registeredOffice: v.optional(v.string()),
+    /** Person signing the agreement for the licensee. */
+    signatoryName: v.optional(v.string()),
+    /** Licence fee is plus VAT (default true). */
+    chargeVat: v.optional(v.boolean()),
+    /** Deposit held, in pence (agreement: 2 months, no VAT). */
     depositPence: v.optional(v.number()),
-    /** Notice the licensee must give, in months. Used to check leaving dates. */
-    noticeMonths: v.optional(v.number()),
+    /** WiFi package at £35 + VAT per month. */
+    wifiPackage: v.optional(v.boolean()),
+    /** "Licence Fee Commencement Date"; can differ from the start date. */
+    feeCommencementDate: v.optional(v.string()),
+    /** Notice either side must give, in weeks (agreement clause 4.1(c): 8). */
+    noticeWeeks: v.optional(v.number()),
     notes: v.optional(v.string()),
     archived: v.boolean(),
   })

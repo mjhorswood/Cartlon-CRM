@@ -16,6 +16,30 @@ Licence management for Carlton Enterprises: every licence (the contract with a c
   - Reminders show at the top of the dashboard until someone dismisses them.
 - Licences can be **archived** rather than deleted.
 
+### Move-in and move-out checklists
+
+These are built from Carlton's *"All centres new licensee checklist in and out"* sheet. Steps keep the sheet's numbers, and the templates live in `convex/lib/checklists.ts`.
+
+- **Move in:** adding a licence for a new licensee starts the 18-step move-in checklist. Step 1 (agree terms) is ticked automatically.
+- **Move out:** on the licence's *Move out* tab, choose *Licensee gives notice* and enter the notice date and leaving date to start the move-out checklist. If the licensee changes their mind (step 20), *Withdraw notice* removes it.
+
+What happens automatically:
+
+| What | How |
+|---|---|
+| Due dates | Each step is due a set number of days before or after the move-in date, or the notice or leaving date. Change the licence start date and open steps move with it. |
+| Site-specific steps | Car parking and permits (14–15) apply only at sites with parking, and door signs via K & S (17) only where switched on, both under **Settings → Sites**. Other sites skip them automatically. |
+| Order rules | A step can't be ticked until the steps it depends on are done. For example, no key handover or inventory (16) until the licence is signed (3) and the second check (12) is done. The second check waits for steps 1–11. |
+| Keys warning | A red banner shows until the licence is signed. |
+| Invoices | Deposit and fee invoices record *date issued* and *date paid*, and show *Awaiting payment* until paid. |
+| Pre-filled emails | One click opens a ready-written email: WiFi set-up or cancellation to IT (Martin), adding or removing a licensee with the site's front-door entry contact (which includes the phone number from step 9), and the welcome / house-rules email to the licensee. |
+| Notice check | When notice is given, the leaving date is checked against the licence's notice period and the result is noted on step 19. |
+| Diary note | The "still leaving?" check (20) is due 2 weeks before the leaving date. The deposit assessment (22) is due within 7 days of vacating. |
+| Dashboard | *Tasks due this week* lists overdue and upcoming steps across all licences. The licence table shows each open checklist's progress. |
+| Finishing | Expiry reminders stop once notice is given. Completing the move-out checklist archives the licence. |
+
+One step was added to the sheet: **Return deposit**, after Toby's assessment, with a date-paid field.
+
 ## Getting started
 
 ```bash
@@ -41,7 +65,10 @@ To deploy, run `npx convex deploy` for the backend, then host the `vite build` o
 convex/
   schema.ts        tables: sites, licences, reminders
   licences.ts      list / get / create / update / archive
-  sites.ts         list / create
+  sites.ts         list / create / update site settings
+  settings.ts      IT contact & head office email
+  checklists.ts    move-in / move-out checklists, notice, task updates
+  lib/checklists.ts  checklist templates & rules (+ tests)
   reminders.ts     daily check, per-licence check, list open, dismiss
   crons.ts         daily reminder schedule (07:00 UTC)
   lib/dates.ts     pure date logic shared with the frontend (+ tests)
@@ -55,6 +82,8 @@ src/
 ## Not built yet / suggested next steps
 
 - **Log-in:** the app currently has no authentication. Add [Convex Auth](https://labs.convex.dev/auth) (or Clerk) before putting real client data in it.
+- **Who did what:** once log-in exists, record which member of staff ticked each step.
+- **Sending emails from the app:** checklist emails currently open in the user's own email program (mailto links). They could be sent directly, and IT tickets raised automatically.
 - **Email reminders:** reminders appear in the app only. Emails could go out through Resend (or similar) from a Convex action called by the daily check.
 - CSV import of existing licences and CSV/Excel export.
 - Rent reviews and break clauses, deposit amounts, and document uploads (signed licence PDFs) using Convex file storage.

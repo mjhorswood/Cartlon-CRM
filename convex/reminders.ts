@@ -1,11 +1,14 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import { findChecklist } from "./checklists";
 import { dueReminderOffsets, todayInUk } from "./lib/dates";
 
 /** Create any reminders that are due for one licence and don't exist yet. */
 async function raiseDueReminders(ctx: MutationCtx, licence: Doc<"licences">, today: string) {
   if (licence.archived) return 0;
+  // Once notice is given the move-out checklist takes over.
+  if (await findChecklist(ctx, licence._id, "move_out")) return 0;
   let created = 0;
   for (const { daysBefore, dueDate } of dueReminderOffsets(licence.endDate, licence.reminderDays, today)) {
     const existing = await ctx.db

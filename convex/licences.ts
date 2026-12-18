@@ -4,6 +4,7 @@ import type { Doc } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { isIsoDate, licenceStatus, todayInUk } from "./lib/dates";
 import { rentalFrequency } from "./schema";
+import { checklistSummary, startMoveInFor } from "./checklists";
 
 /** Default reminders: 2 months, 1 month and 1 week before the end date. */
 export const DEFAULT_REMINDER_DAYS = [60, 30, 7];
@@ -20,6 +21,9 @@ const licenceFields = {
   reminderDays: v.optional(v.array(v.number())),
   contactName: v.optional(v.string()),
   contactEmail: v.optional(v.string()),
+  contactPhone: v.optional(v.string()),
+  depositPence: v.optional(v.number()),
+  noticeMonths: v.optional(v.number()),
   notes: v.optional(v.string()),
 };
 
@@ -31,6 +35,8 @@ type LicenceInput = {
   startDate: string;
   endDate: string;
   reminderDays?: number[];
+  depositPence?: number;
+  noticeMonths?: number;
 };
 
 function validate(input: LicenceInput) {
@@ -45,13 +51,21 @@ function validate(input: LicenceInput) {
   if (input.endDate < input.startDate) {
     throw new ConvexError("End date must be on or after the start date");
   }
+  if (input.depositPence !== undefined && (!Number.isInteger(input.depositPence) || input.depositPence < 0)) {
+    throw new ConvexError("Deposit must be a positive amount");
+  }
+  if (input.noticeMonths !== undefined && (!Number.isInteger(input.noticeMonths) || input.noticeMonths < 0 || input.noticeMonths > 24)) {
+    throw new ConvexError("Notice period must be a whole number of months");
+  }
   const days = input.reminderDays ?? DEFAULT_REMINDER_DAYS;
   if (days.some((d) => !Number.isInteger(d) || d < 0 || d > 730)) {
     throw new ConvexError("Reminder days must be whole numbers between 0 and 730");
   }
 }
 
-function normalise<T extends LicenceInput & { contactName?: string; contactEmail?: string; notes?: string }>(
+function normalise<
+  T extends LicenceInput & { contactName?: string; contactEmail?: string; contactPhone?: string; notes?: string },
+>(
   input: T,
 ) {
   return {
@@ -62,6 +76,7 @@ function normalise<T extends LicenceInput & { contactName?: string; contactEmail
     reminderDays: [...new Set(input.reminderDays ?? DEFAULT_REMINDER_DAYS)].sort((a, b) => b - a),
     contactName: input.contactName?.trim() || undefined,
     contactEmail: input.contactEmail?.trim() || undefined,
+    contactPhone: input.contactPhone?.trim() || undefined,
     notes: input.notes?.trim() || undefined,
   };
 }
@@ -71,7 +86,9 @@ async function withSite(ctx: QueryCtx, licence: Doc<"licences">, today: string) 
   return {
     ...licence,
     siteName: site?.name ?? "Unknown site",
+    siteCode: site?.code,
     status: licenceStatus(licence.startDate, licence.endDate, today),
+    checklists: await checklistSummary(ctx, licence._id),
   };
 }
 
@@ -103,11 +120,13 @@ export const get = query({
 });
 
 export const create = mutation({
-  args: licenceFields,
-  handler: async (ctx, args) => {
+  args: { ...licenceFields, startMoveIn: v.optional(v.boolean()) },
+  handler: async (ctx, { startMoveIn, ...args }) => {
     validate(args);
     if (!(await ctx.db.get(args.siteId))) throw new ConvexError("Site not found");
     const id = await ctx.db.insert("licences", { ...normalise(args), archived: false });
+    // New licensees get the move-in checklist straight away.
+    if (startMoveIn ?? true) await startMoveInFor(ctx, id);
     // Raise any reminders that are already due (e.g. a licence ending soon).
     await ctx.scheduler.runAfter(0, internal.reminders.checkLicence, { licenceId: id });
     return id;
@@ -123,6 +142,10 @@ export const update = mutation({
     if (!(await ctx.db.get(args.siteId))) throw new ConvexError("Site not found");
     await ctx.db.patch(id, normalise(args));
     await ctx.scheduler.runAfter(0, internal.reminders.checkLicence, { licenceId: id });
+    // Move checklist due dates / site-specific steps if the start date or site changed.
+    if (existing.startDate !== args.startDate || existing.siteId !== args.siteId) {
+      await ctx.scheduler.runAfter(0, internal.checklists.resync, { licenceId: id });
+    }
   },
 });
 

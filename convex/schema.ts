@@ -15,8 +15,24 @@ export default defineSchema({
    */
   sites: defineTable({
     name: v.string(),
+    /** Short code used by staff, e.g. "AH", "CH", "DH", "SMH". */
+    code: v.optional(v.string()),
     address: v.optional(v.string()),
+    /** Site has car parking: adds the parking & permit checklist steps. */
+    hasParking: v.optional(v.boolean()),
+    /** Office door signs are ordered via K & S at this site. */
+    doorSignsViaKS: v.optional(v.boolean()),
+    /** Who manages the front door entry system (e.g. JBM International or Martin). */
+    frontDoorContactName: v.optional(v.string()),
+    frontDoorContactEmail: v.optional(v.string()),
   }).index("by_name", ["name"]),
+
+  /** Organisation-wide settings (a single row). */
+  settings: defineTable({
+    itContactName: v.optional(v.string()),
+    itContactEmail: v.optional(v.string()),
+    headOfficeEmail: v.optional(v.string()),
+  }),
 
   /**
    * A licence: the contract between Carlton Enterprises and a client
@@ -39,6 +55,11 @@ export default defineSchema({
     reminderDays: v.array(v.number()),
     contactName: v.optional(v.string()),
     contactEmail: v.optional(v.string()),
+    contactPhone: v.optional(v.string()),
+    /** Deposit held, in pence. */
+    depositPence: v.optional(v.number()),
+    /** Notice the licensee must give, in months. Used to check leaving dates. */
+    noticeMonths: v.optional(v.number()),
     notes: v.optional(v.string()),
     archived: v.boolean(),
   })
@@ -61,4 +82,40 @@ export default defineSchema({
   })
     .index("by_licence", ["licenceId", "endDate", "daysBefore"])
     .index("by_status", ["status", "dueDate"]),
+
+  /**
+   * A move-in or move-out checklist for a licence. Steps come from the
+   * templates in convex/lib/checklists.ts.
+   */
+  checklists: defineTable({
+    licenceId: v.id("licences"),
+    kind: v.union(v.literal("move_in"), v.literal("move_out")),
+    status: v.union(v.literal("open"), v.literal("complete")),
+    /** Move-out only. */
+    noticeDate: v.optional(v.string()),
+    vacateDate: v.optional(v.string()),
+    completedAt: v.optional(v.number()),
+  })
+    .index("by_licence", ["licenceId", "kind"])
+    .index("by_status", ["status"]),
+
+  checklistTasks: defineTable({
+    checklistId: v.id("checklists"),
+    licenceId: v.id("licences"),
+    stepKey: v.string(),
+    order: v.number(),
+    status: v.union(v.literal("todo"), v.literal("done"), v.literal("na")),
+    dueDate: v.optional(v.string()),
+    /** "Date issued" / date done on the paper sheet. */
+    doneDate: v.optional(v.string()),
+    /** "Date paid", for invoice steps. */
+    paidDate: v.optional(v.string()),
+    /** e.g. a support ticket number. */
+    reference: v.optional(v.string()),
+    notes: v.optional(v.string()),
+    /** Set when the system ticked or skipped the step itself. */
+    autoNote: v.optional(v.string()),
+  })
+    .index("by_checklist", ["checklistId", "order"])
+    .index("by_status_due", ["status", "dueDate"]),
 });

@@ -3,6 +3,9 @@ import { ConvexError } from "convex/values";
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { LicenceChecklists } from "./LicenceChecklists";
+
+export type LicenceTab = "details" | "move_in" | "move_out";
 
 type Frequency = "weekly" | "monthly" | "quarterly" | "annually";
 
@@ -20,16 +23,23 @@ const empty = {
   reminderDays: "60, 30, 7",
   contactName: "",
   contactEmail: "",
+  contactPhone: "",
+  deposit: "",
+  noticeMonths: "",
   notes: "",
 };
 
 export function LicenceForm({
   licenceId,
+  initialTab = "details",
   onClose,
 }: {
   licenceId?: Id<"licences">;
+  initialTab?: LicenceTab;
   onClose: () => void;
 }) {
+  const [tab, setTab] = useState<LicenceTab>(licenceId ? initialTab : "details");
+  const [startMoveIn, setStartMoveIn] = useState(true);
   const existing = useQuery(api.licences.get, licenceId ? { id: licenceId } : "skip");
   const sites = useQuery(api.sites.list);
   const createSite = useMutation(api.sites.create);
@@ -56,6 +66,9 @@ export function LicenceForm({
         reminderDays: existing.reminderDays.join(", "),
         contactName: existing.contactName ?? "",
         contactEmail: existing.contactEmail ?? "",
+        contactPhone: existing.contactPhone ?? "",
+        deposit: existing.depositPence !== undefined ? (existing.depositPence / 100).toFixed(2) : "",
+        noticeMonths: existing.noticeMonths !== undefined ? String(existing.noticeMonths) : "",
         notes: existing.notes ?? "",
       });
     }
@@ -69,6 +82,12 @@ export function LicenceForm({
     setError(null);
     const rental = Number(form.rental.replace(/[£,\s]/g, ""));
     if (!Number.isFinite(rental) || rental < 0) return setError("Enter a valid rental amount");
+    const deposit = form.deposit.trim() ? Number(form.deposit.replace(/[£,\s]/g, "")) : undefined;
+    if (deposit !== undefined && (!Number.isFinite(deposit) || deposit < 0)) return setError("Enter a valid deposit");
+    const noticeMonths = form.noticeMonths.trim() ? Number(form.noticeMonths) : undefined;
+    if (noticeMonths !== undefined && !Number.isInteger(noticeMonths)) {
+      return setError("Notice period must be a whole number of months");
+    }
     const reminderDays = form.reminderDays
       .split(",")
       .map((s) => s.trim())
@@ -95,10 +114,13 @@ export function LicenceForm({
         reminderDays,
         contactName: form.contactName,
         contactEmail: form.contactEmail,
+        contactPhone: form.contactPhone,
+        depositPence: deposit !== undefined ? Math.round(deposit * 100) : undefined,
+        noticeMonths,
         notes: form.notes,
       };
       if (licenceId) await update({ id: licenceId, ...payload });
-      else await create(payload);
+      else await create({ ...payload, startMoveIn });
       onClose();
     } catch (err) {
       setError(err instanceof ConvexError ? String(err.data) : "Something went wrong saving the licence");
@@ -115,8 +137,34 @@ export function LicenceForm({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={onSubmit}>
-        <h2>{licenceId ? "Edit licence" : "New licence"}</h2>
+      <div className="modal wide" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h2>{licenceId ? existing?.companyName ?? "Licence" : "New licence"}</h2>
+          {existing && (
+            <span className="muted">
+              {existing.siteName}, floor {existing.floor}, room {existing.room}
+            </span>
+          )}
+        </div>
+        {licenceId && (
+          <nav className="tabs">
+            {(
+              [
+                ["details", "Details"],
+                ["move_in", "Move in"],
+                ["move_out", "Move out"],
+              ] as const
+            ).map(([key, label]) => (
+              <button key={key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>
+                {label}
+              </button>
+            ))}
+          </nav>
+        )}
+        {licenceId && tab !== "details" ? (
+          <LicenceChecklists licenceId={licenceId} kind={tab} onDone={onClose} />
+        ) : (
+      <form onSubmit={onSubmit}>
 
         <div className="grid">
           <label className="full">
@@ -191,12 +239,32 @@ export function LicenceForm({
             Contact email
             <input type="email" value={form.contactEmail} onChange={set("contactEmail")} />
           </label>
+          <label>
+            Contact phone
+            <input type="tel" value={form.contactPhone} onChange={set("contactPhone")} />
+          </label>
+          <label>
+            Deposit (£)
+            <input inputMode="decimal" value={form.deposit} onChange={set("deposit")} />
+          </label>
+          <label>
+            Notice period (months)
+            <input inputMode="numeric" value={form.noticeMonths} onChange={set("noticeMonths")} />
+            <span className="small muted">Used to check leaving dates when notice is given.</span>
+          </label>
 
           <label className="full">
             Notes
             <textarea rows={3} value={form.notes} onChange={set("notes")} />
           </label>
         </div>
+
+        {!licenceId && (
+          <label className="checkbox">
+            <input type="checkbox" checked={startMoveIn} onChange={(e) => setStartMoveIn(e.target.checked)} />
+            New licensee – start the move-in checklist (untick for existing licensees)
+          </label>
+        )}
 
         {error && <p className="error">{error}</p>}
 
@@ -215,6 +283,8 @@ export function LicenceForm({
           </button>
         </div>
       </form>
+        )}
+      </div>
     </div>
   );
 }

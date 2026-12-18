@@ -11,7 +11,7 @@ export function LicenceTable({
   onEdit,
 }: {
   licences: Licence[];
-  onEdit: (id: Id<"licences">) => void;
+  onEdit: (id: Id<"licences">, tab?: "details" | "move_in" | "move_out") => void;
 }) {
   if (licences.length === 0) {
     return <p className="muted empty">No licences match. Add one with “New licence”.</p>;
@@ -30,6 +30,7 @@ export function LicenceTable({
             <th>Start</th>
             <th>End</th>
             <th>Status</th>
+            <th>Checklists</th>
           </tr>
         </thead>
         <tbody>
@@ -38,7 +39,7 @@ export function LicenceTable({
             return (
               <tr key={l._id} onClick={() => onEdit(l._id)} className={l.archived ? "archived" : ""}>
                 <td className="strong">{l.companyName}</td>
-                <td>{l.siteName}</td>
+                <td>{l.siteCode ? `${l.siteName} (${l.siteCode})` : l.siteName}</td>
                 <td>{l.floor}</td>
                 <td>{l.room}</td>
                 <td>{formatRental(l.rentalPence, l.rentalFrequency)}</td>
@@ -51,6 +52,24 @@ export function LicenceTable({
                   <span className={`badge ${l.status}`}>
                     {l.archived ? "Archived" : STATUS_LABEL[l.status]}
                   </span>
+                </td>
+                <td>
+                  {l.checklists
+                    .filter((c) => c.status === "open")
+                    .map((c) => (
+                      <button
+                        key={c.kind}
+                        className={`pill ${c.overdue ? "overdue" : ""}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEdit(l._id, c.kind);
+                        }}
+                        title={c.overdue ? `${c.overdue} overdue` : undefined}
+                      >
+                        {c.kind === "move_in" ? "Moving in" : `Leaving ${formatUkDate(c.vacateDate!)}`} {c.done}/{c.total}
+                        {c.overdue > 0 && " ⚠"}
+                      </button>
+                    ))}
                 </td>
               </tr>
             );

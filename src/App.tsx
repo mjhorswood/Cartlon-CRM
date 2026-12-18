@@ -3,11 +3,13 @@ import { useMemo, useState } from "react";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import type { LicenceStatus } from "../convex/lib/dates";
-import { LicenceForm } from "./components/LicenceForm";
+import { LicenceForm, type LicenceTab } from "./components/LicenceForm";
+import { SettingsDialog } from "./components/SettingsDialog";
+import { TasksPanel } from "./components/TasksPanel";
 import { LicenceTable } from "./components/LicenceTable";
 import { RemindersPanel } from "./components/RemindersPanel";
 
-type Editing = { mode: "new" } | { mode: "edit"; id: Id<"licences"> } | null;
+type Editing = { mode: "new" } | { mode: "edit"; id: Id<"licences">; tab?: LicenceTab } | null;
 
 export default function App() {
   const [showArchived, setShowArchived] = useState(false);
@@ -17,6 +19,7 @@ export default function App() {
   const [siteFilter, setSiteFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<LicenceStatus | "">("");
   const [editing, setEditing] = useState<Editing>(null);
+  const [showSettings, setShowSettings] = useState(false);
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -44,9 +47,12 @@ export default function App() {
           <h1>Carlton Enterprises</h1>
           <p className="muted">Licence management</p>
         </div>
-        <button className="primary" onClick={() => setEditing({ mode: "new" })}>
-          + New licence
-        </button>
+        <div className="header-actions">
+          <button onClick={() => setShowSettings(true)}>Settings</button>
+          <button className="primary" onClick={() => setEditing({ mode: "new" })}>
+            + New licence
+          </button>
+        </div>
       </header>
 
       <section className="stats">
@@ -55,6 +61,8 @@ export default function App() {
         <Stat label="Expired" value={counts.expired} tone="bad" />
         <Stat label="Upcoming" value={counts.upcoming} />
       </section>
+
+      <TasksPanel onOpen={(id, tab) => setEditing({ mode: "edit", id, tab })} />
 
       <RemindersPanel onOpenLicence={(id) => setEditing({ mode: "edit", id })} />
 
@@ -96,16 +104,19 @@ export default function App() {
         {licences === undefined ? (
           <p className="muted">Loading…</p>
         ) : (
-          <LicenceTable licences={filtered} onEdit={(id) => setEditing({ mode: "edit", id })} />
+          <LicenceTable licences={filtered} onEdit={(id, tab) => setEditing({ mode: "edit", id, tab })} />
         )}
       </section>
 
       {editing && (
         <LicenceForm
+          key={editing.mode === "edit" ? editing.id : "new"}
           licenceId={editing.mode === "edit" ? editing.id : undefined}
+          initialTab={editing.mode === "edit" ? editing.tab : undefined}
           onClose={() => setEditing(null)}
         />
       )}
+      {showSettings && <SettingsDialog onClose={() => setShowSettings(false)} />}
     </div>
   );
 }

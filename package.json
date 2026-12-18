@@ -10,7 +10,7 @@
     "build": "tsc -p . && vite build",
     "typecheck": "tsc -p . && tsc -p convex",
     "test": "vitest run",
-    "deploy": "convex deploy --cmd 'npm run build' --cmd-url-env-var-name VITE_CONVEX_URL",
+    "deploy": "convex deploy --cmd \"npm run build\" --cmd-url-env-var-name VITE_CONVEX_URL",
     "seed": "convex run sites:addCarltonSites && convex run settings:applyAgreementDefaults"
   },
   "dependencies": {

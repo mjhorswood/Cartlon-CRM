@@ -1,10 +1,15 @@
-import { ConvexError, v } from "convex/values";
+import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
+import { requireAdmin, requireEditor, requireMember } from "./access";
+import { writeAudit } from "./audit";
+import { fail } from "./lib/errors";
+import { optionalEmail, optionalText, requiredText, LIMITS } from "./lib/validation";
 
 export const list = query({
   args: {},
   handler: async (ctx) => {
+    await requireMember(ctx);
     return await ctx.db.query("sites").withIndex("by_name").collect();
   },
 });
@@ -12,18 +17,19 @@ export const list = query({
 export const create = mutation({
   args: { name: v.string(), address: v.optional(v.string()) },
   handler: async (ctx, { name, address }) => {
-    const trimmed = name.trim();
-    if (!trimmed) throw new ConvexError("Site name is required");
+    const actor = await requireEditor(ctx);
+    const trimmed = requiredText(name, "Site name");
     const existing = await ctx.db
       .query("sites")
       .withIndex("by_name", (q) => q.eq("name", trimmed))
       .first();
     if (existing) return existing._id;
-    return await ctx.db.insert("sites", { name: trimmed, address: address?.trim() || undefined });
+    const id = await ctx.db.insert("sites", { name: trimmed, address: optionalText(address, "Address", LIMITS.medium) });
+    await writeAudit(ctx, { actor, action: "site.create", resourceType: "site", resourceId: id, summary: trimmed });
+    return id;
   },
 });
 
-const clean = (s?: string) => s?.trim() || undefined;
 
 export const update = mutation({
   args: {
@@ -39,17 +45,21 @@ export const update = mutation({
     frontDoorContactEmail: v.optional(v.string()),
   },
   handler: async (ctx, { id, ...site }) => {
-    if (!site.name.trim()) throw new ConvexError("Site name is required");
+    const actor = await requireAdmin(ctx);
+    if (!(await ctx.db.get(id))) fail("NOT_FOUND");
+    const name = requiredText(site.name, "Site name");
     await ctx.db.patch(id, {
-      ...site,
-      name: site.name.trim(),
-      code: clean(site.code)?.toUpperCase(),
-      address: clean(site.address),
-      centreName: clean(site.centreName),
-      landRegistryTitle: clean(site.landRegistryTitle)?.toUpperCase(),
-      frontDoorContactName: clean(site.frontDoorContactName),
-      frontDoorContactEmail: clean(site.frontDoorContactEmail),
+      hasParking: site.hasParking,
+      doorSignsViaKS: site.doorSignsViaKS,
+      name,
+      code: optionalText(site.code, "Code", 10)?.toUpperCase(),
+      address: optionalText(site.address, "Address", LIMITS.medium),
+      centreName: optionalText(site.centreName, "Business centre name"),
+      landRegistryTitle: optionalText(site.landRegistryTitle, "Land Registry title", 20)?.toUpperCase(),
+      frontDoorContactName: optionalText(site.frontDoorContactName, "Front door contact"),
+      frontDoorContactEmail: optionalEmail(site.frontDoorContactEmail, "Front door contact email"),
     });
+    await writeAudit(ctx, { actor, action: "site.update", resourceType: "site", resourceId: id, summary: name });
     // Parking / door-sign steps may now apply (or not) to open checklists.
     const licences = await ctx.db
       .query("licences")
@@ -84,6 +94,8 @@ const CARLTON_SITES = [
 export const addCarltonSites = mutation({
   args: {},
   handler: async (ctx) => {
+    const actor = await requireAdmin(ctx);
+    await writeAudit(ctx, { actor, action: "site.update", resourceType: "site", summary: "Added / completed Carlton's 4 sites" });
     for (const site of CARLTON_SITES) {
       const existing = await ctx.db
         .query("sites")

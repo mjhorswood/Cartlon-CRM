@@ -1,9 +1,13 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { requireAdmin, requireMember } from "./access";
+import { writeAudit } from "./audit";
+import { optionalEmail, optionalText, LIMITS } from "./lib/validation";
 
 export const get = query({
   args: {},
   handler: async (ctx) => {
+    await requireMember(ctx);
     const s = await ctx.db.query("settings").first();
     return {
       itContactName: s?.itContactName,
@@ -32,10 +36,22 @@ export const update = mutation({
     noticeFallbackEmail: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const values = Object.fromEntries(Object.entries(args).map(([k, s]) => [k, s?.trim() || undefined]));
+    const actor = await requireAdmin(ctx);
+    const values = {
+      itContactName: optionalText(args.itContactName, "IT contact name"),
+      itContactEmail: optionalEmail(args.itContactEmail, "IT contact email"),
+      headOfficeEmail: optionalEmail(args.headOfficeEmail, "Head Office email"),
+      licensorName: optionalText(args.licensorName, "Licensor name", LIMITS.medium),
+      licensorCompanyNumber: optionalText(args.licensorCompanyNumber, "Licensor company number", 20),
+      licensorRegisteredOffice: optionalText(args.licensorRegisteredOffice, "Licensor registered office", LIMITS.medium),
+      noticeContacts: optionalText(args.noticeContacts, "Notices contact", LIMITS.medium),
+      noticeEmail: optionalEmail(args.noticeEmail, "Notices email"),
+      noticeFallbackEmail: optionalEmail(args.noticeFallbackEmail, "Backup email"),
+    };
     const existing = await ctx.db.query("settings").first();
     if (existing) await ctx.db.patch(existing._id, values);
     else await ctx.db.insert("settings", values);
+    await writeAudit(ctx, { actor, action: "settings.update", resourceType: "settings" });
   },
 });
 
@@ -46,6 +62,8 @@ export const update = mutation({
 export const applyAgreementDefaults = mutation({
   args: {},
   handler: async (ctx) => {
+    const actor = await requireAdmin(ctx);
+    await writeAudit(ctx, { actor, action: "settings.update", resourceType: "settings", summary: "Filled from standard agreement" });
     const defaults = {
       licensorName: "Carlton Enterprises Limited",
       licensorCompanyNumber: "02243732",

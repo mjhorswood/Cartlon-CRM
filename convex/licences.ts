@@ -1,8 +1,12 @@
-import { ConvexError, v } from "convex/values";
+import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
+import { requireEditor, requireMember } from "./access";
+import { writeAudit } from "./audit";
 import { isCompanyNumber } from "./lib/agreement";
+import { fail } from "./lib/errors";
+import { LIMITS, optionalEmail, optionalText, pence, requiredText } from "./lib/validation";
 import { isIsoDate, licenceStatus, todayInUk } from "./lib/dates";
 import { rentalFrequency } from "./schema";
 import { agreementReadiness, checklistSummary, startMoveInFor } from "./checklists";
@@ -49,32 +53,28 @@ type LicenceInput = {
 };
 
 function validate(input: LicenceInput) {
-  if (!input.companyName.trim()) throw new ConvexError("Company name is required");
-  if (!input.floor.trim()) throw new ConvexError("Floor is required");
-  if (!input.room.trim()) throw new ConvexError("Room is required");
-  if (!Number.isInteger(input.rentalPence) || input.rentalPence < 0) {
-    throw new ConvexError("Rental must be a positive amount");
-  }
-  if (!isIsoDate(input.startDate)) throw new ConvexError("Start date is invalid");
-  if (!isIsoDate(input.endDate)) throw new ConvexError("End date is invalid");
+  if (!input.companyName.trim()) fail("VALIDATION", "Company name is required");
+  if (!input.floor.trim()) fail("VALIDATION", "Floor is required");
+  if (!input.room.trim()) fail("VALIDATION", "Room is required");
+  pence(input.rentalPence, "Licence fee");
+  if (!isIsoDate(input.startDate)) fail("VALIDATION", "Start date is invalid");
+  if (!isIsoDate(input.endDate)) fail("VALIDATION", "End date is invalid");
   if (input.endDate < input.startDate) {
-    throw new ConvexError("End date must be on or after the start date");
+    fail("VALIDATION", "End date must be on or after the start date");
   }
-  if (input.depositPence !== undefined && (!Number.isInteger(input.depositPence) || input.depositPence < 0)) {
-    throw new ConvexError("Deposit must be a positive amount");
-  }
+  if (input.depositPence !== undefined) pence(input.depositPence, "Deposit");
   if (input.noticeWeeks !== undefined && (!Number.isInteger(input.noticeWeeks) || input.noticeWeeks < 0 || input.noticeWeeks > 104)) {
-    throw new ConvexError("Notice period must be a whole number of weeks");
+    fail("VALIDATION", "Notice period must be a whole number of weeks");
   }
   if (input.companyNumber?.trim() && !isCompanyNumber(input.companyNumber)) {
-    throw new ConvexError("Company number should be 8 characters, e.g. 01234567 or SC123456");
+    fail("VALIDATION", "Company number should be 8 characters, e.g. 01234567 or SC123456");
   }
   if (input.feeCommencementDate && !isIsoDate(input.feeCommencementDate)) {
-    throw new ConvexError("Fee commencement date is invalid");
+    fail("VALIDATION", "Fee commencement date is invalid");
   }
   const days = input.reminderDays ?? DEFAULT_REMINDER_DAYS;
-  if (days.some((d) => !Number.isInteger(d) || d < 0 || d > 730)) {
-    throw new ConvexError("Reminder days must be whole numbers between 0 and 730");
+  if (days.length > 10 || days.some((d) => !Number.isInteger(d) || d < 0 || d > 730)) {
+    fail("VALIDATION", "Reminder days must be whole numbers between 0 and 730");
   }
 }
 
@@ -92,18 +92,18 @@ function normalise<
 ) {
   return {
     ...input,
-    companyName: input.companyName.trim(),
-    floor: input.floor.trim(),
-    room: input.room.trim(),
+    companyName: requiredText(input.companyName, "Company name", LIMITS.medium),
+    floor: requiredText(input.floor, "Floor", 40),
+    room: requiredText(input.room, "Room", 40),
     reminderDays: [...new Set(input.reminderDays ?? DEFAULT_REMINDER_DAYS)].sort((a, b) => b - a),
-    contactName: input.contactName?.trim() || undefined,
-    contactEmail: input.contactEmail?.trim() || undefined,
-    contactPhone: input.contactPhone?.trim() || undefined,
+    contactName: optionalText(input.contactName, "Contact name"),
+    contactEmail: optionalEmail(input.contactEmail, "Contact email"),
+    contactPhone: optionalText(input.contactPhone, "Contact phone", 40),
     companyNumber: input.companyNumber?.trim().toUpperCase() || undefined,
-    registeredOffice: input.registeredOffice?.trim() || undefined,
-    signatoryName: input.signatoryName?.trim() || undefined,
+    registeredOffice: optionalText(input.registeredOffice, "Registered office", LIMITS.medium),
+    signatoryName: optionalText(input.signatoryName, "Signatory"),
     feeCommencementDate: input.feeCommencementDate || undefined,
-    notes: input.notes?.trim() || undefined,
+    notes: optionalText(input.notes, "Notes", LIMITS.long),
   };
 }
 
@@ -122,6 +122,7 @@ async function withSite(ctx: QueryCtx, licence: Doc<"licences">, today: string) 
 export const list = query({
   args: { includeArchived: v.optional(v.boolean()) },
   handler: async (ctx, { includeArchived }) => {
+    await requireMember(ctx);
     const today = todayInUk();
     const current = await ctx.db
       .query("licences")
@@ -140,6 +141,7 @@ export const list = query({
 export const get = query({
   args: { id: v.id("licences") },
   handler: async (ctx, { id }) => {
+    await requireMember(ctx);
     const licence = await ctx.db.get(id);
     if (!licence) return null;
     return { ...(await withSite(ctx, licence, todayInUk())), readiness: await agreementReadiness(ctx, licence) };
@@ -149,11 +151,13 @@ export const get = query({
 export const create = mutation({
   args: { ...licenceFields, startMoveIn: v.optional(v.boolean()) },
   handler: async (ctx, { startMoveIn, ...args }) => {
+    const actor = await requireEditor(ctx);
     validate(args);
-    if (!(await ctx.db.get(args.siteId))) throw new ConvexError("Site not found");
+    if (!(await ctx.db.get(args.siteId))) fail("NOT_FOUND", "Site not found");
     const id = await ctx.db.insert("licences", { ...normalise(args), archived: false });
     // New licensees get the move-in checklist straight away.
     if (startMoveIn ?? true) await startMoveInFor(ctx, id);
+    await writeAudit(ctx, { actor, action: "licence.create", resourceType: "licence", resourceId: id, summary: args.companyName });
     // Raise any reminders that are already due (e.g. a licence ending soon).
     await ctx.scheduler.runAfter(0, internal.reminders.checkLicence, { licenceId: id });
     return id;
@@ -163,11 +167,13 @@ export const create = mutation({
 export const update = mutation({
   args: { id: v.id("licences"), ...licenceFields },
   handler: async (ctx, { id, ...args }) => {
+    const actor = await requireEditor(ctx);
     validate(args);
     const existing = await ctx.db.get(id);
-    if (!existing) throw new ConvexError("Licence not found");
-    if (!(await ctx.db.get(args.siteId))) throw new ConvexError("Site not found");
+    if (!existing) fail("NOT_FOUND", "Licence not found");
+    if (!(await ctx.db.get(args.siteId))) fail("NOT_FOUND", "Site not found");
     await ctx.db.patch(id, normalise(args));
+    await writeAudit(ctx, { actor, action: "licence.update", resourceType: "licence", resourceId: id, summary: args.companyName });
     await ctx.scheduler.runAfter(0, internal.reminders.checkLicence, { licenceId: id });
     // Move checklist due dates / site-specific steps if the start date or site changed.
     if (existing.startDate !== args.startDate || existing.siteId !== args.siteId) {
@@ -179,7 +185,17 @@ export const update = mutation({
 export const setArchived = mutation({
   args: { id: v.id("licences"), archived: v.boolean() },
   handler: async (ctx, { id, archived }) => {
+    const actor = await requireEditor(ctx);
+    const licence = await ctx.db.get(id);
+    if (!licence) fail("NOT_FOUND");
     await ctx.db.patch(id, { archived });
+    await writeAudit(ctx, {
+      actor,
+      action: archived ? "licence.archive" : "licence.restore",
+      resourceType: "licence",
+      resourceId: id,
+      summary: licence.companyName,
+    });
     if (archived) {
       // Close out any open reminders for an archived licence.
       const open = await ctx.db

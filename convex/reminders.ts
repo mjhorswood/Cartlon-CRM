@@ -1,7 +1,10 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import { requireEditor, requireMember } from "./access";
+import { writeAudit } from "./audit";
 import { findChecklist } from "./checklists";
+import { fail } from "./lib/errors";
 import { dueReminderOffsets, todayInUk } from "./lib/dates";
 
 /** Create any reminders that are due for one licence and don't exist yet. */
@@ -68,6 +71,7 @@ export const checkLicence = internalMutation({
 export const listOpen = query({
   args: {},
   handler: async (ctx) => {
+    await requireMember(ctx);
     const open = await ctx.db
       .query("reminders")
       .withIndex("by_status", (q) => q.eq("status", "open"))
@@ -95,6 +99,9 @@ export const listOpen = query({
 export const acknowledge = mutation({
   args: { id: v.id("reminders") },
   handler: async (ctx, { id }: { id: Id<"reminders"> }) => {
+    const actor = await requireEditor(ctx);
+    if (!(await ctx.db.get(id))) fail("NOT_FOUND");
     await ctx.db.patch(id, { status: "acknowledged", acknowledgedAt: Date.now() });
+    await writeAudit(ctx, { actor, action: "reminder.dismiss", resourceType: "reminder", resourceId: id });
   },
 });

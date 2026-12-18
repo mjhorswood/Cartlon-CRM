@@ -9,7 +9,44 @@ export const rentalFrequency = v.union(
   v.literal("annually"),
 );
 
+/** admin: everything incl. users & settings; staff: licences & checklists; readonly: view only. */
+export const role = v.union(v.literal("admin"), v.literal("staff"), v.literal("readonly"));
+
 export default defineSchema({
+  /** Staff who may use the CRM. userId is the Better Auth user id. */
+  members: defineTable({
+    userId: v.string(),
+    email: v.string(),
+    name: v.string(),
+    role,
+  })
+    .index("by_user", ["userId"])
+    .index("by_email", ["email"]),
+
+  /** Single-use invite links. Only the SHA-256 hash of the token is stored. */
+  invites: defineTable({
+    email: v.string(),
+    role,
+    tokenHash: v.string(),
+    expiresAt: v.number(),
+    createdBy: v.string(),
+    usedAt: v.optional(v.number()),
+    revokedAt: v.optional(v.number()),
+  })
+    .index("by_tokenHash", ["tokenHash"])
+    .index("by_email", ["email"]),
+
+  /** Who did what, when. Written by writeAudit() in audit.ts only. */
+  auditLog: defineTable({
+    actorUserId: v.optional(v.string()),
+    actorEmail: v.string(),
+    action: v.string(),
+    resourceType: v.string(),
+    resourceId: v.optional(v.string()),
+    summary: v.optional(v.string()),
+    metadata: v.optional(v.record(v.string(), v.union(v.string(), v.number(), v.boolean(), v.null()))),
+  }),
+
   /**
    * A building / site that Carlton Enterprises manages.
    */

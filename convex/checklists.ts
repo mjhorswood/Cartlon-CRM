@@ -1,5 +1,9 @@
-import { ConvexError, v } from "convex/values";
+import { v } from "convex/values";
 import { internal } from "./_generated/api";
+import { requireEditor, requireMember } from "./access";
+import { writeAudit } from "./audit";
+import { fail } from "./lib/errors";
+import { optionalText, LIMITS } from "./lib/validation";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import {
@@ -93,8 +97,8 @@ async function setTask(
 /** Called when a new licence is added with "start move-in checklist" ticked. */
 export async function startMoveInFor(ctx: MutationCtx, licenceId: Id<"licences">) {
   const licence = await ctx.db.get(licenceId);
-  if (!licence) throw new ConvexError("Licence not found");
-  if (await findChecklist(ctx, licenceId, "move_in")) throw new ConvexError("This licence already has a move-in checklist");
+  if (!licence) fail("NOT_FOUND", "Licence not found");
+  if (await findChecklist(ctx, licenceId, "move_in")) fail("CONFLICT", "This licence already has a move-in checklist");
   const id = await createChecklist(ctx, licence, "move_in");
   // A licence is only added once terms are agreed, so tick step 1.
   await setTask(ctx, id, "agree_terms", {
@@ -108,19 +112,25 @@ export async function startMoveInFor(ctx: MutationCtx, licenceId: Id<"licences">
 /** For licences added without one (e.g. existing licensees). */
 export const startMoveIn = mutation({
   args: { licenceId: v.id("licences") },
-  handler: async (ctx, { licenceId }) => await startMoveInFor(ctx, licenceId),
+  handler: async (ctx, { licenceId }) => {
+    const actor = await requireEditor(ctx);
+    const id = await startMoveInFor(ctx, licenceId);
+    await writeAudit(ctx, { actor, action: "checklist.start", resourceType: "checklist", resourceId: id, summary: "Move-in" });
+    return id;
+  },
 });
 
 /** The licensee has given notice: start the move-out checklist. */
 export const giveNotice = mutation({
   args: { licenceId: v.id("licences"), noticeDate: v.string(), vacateDate: v.string() },
   handler: async (ctx, { licenceId, noticeDate, vacateDate }) => {
-    if (!isIsoDate(noticeDate) || !isIsoDate(vacateDate)) throw new ConvexError("Enter valid dates");
-    if (vacateDate < noticeDate) throw new ConvexError("The leaving date must be after the notice date");
+    const actor = await requireEditor(ctx);
+    if (!isIsoDate(noticeDate) || !isIsoDate(vacateDate)) fail("VALIDATION", "Enter valid dates");
+    if (vacateDate < noticeDate) fail("VALIDATION", "The leaving date must be after the notice date");
     const licence = await ctx.db.get(licenceId);
-    if (!licence) throw new ConvexError("Licence not found");
+    if (!licence) fail("NOT_FOUND", "Licence not found");
     if (await findChecklist(ctx, licenceId, "move_out")) {
-      throw new ConvexError("Notice has already been recorded for this licence");
+      fail("CONFLICT", "Notice has already been recorded for this licence");
     }
     const id = await createChecklist(ctx, licence, "move_out", { noticeDate, vacateDate });
 
@@ -145,6 +155,13 @@ export const giveNotice = mutation({
     for (const r of reminders) {
       if (r.status === "open") await ctx.db.patch(r._id, { status: "acknowledged", acknowledgedAt: Date.now() });
     }
+    await writeAudit(ctx, {
+      actor,
+      action: "notice.give",
+      resourceType: "licence",
+      resourceId: licenceId,
+      summary: `${licence.companyName}: leaving ${vacateDate}`,
+    });
     return { checklistId: id, warning };
   },
 });
@@ -153,12 +170,14 @@ export const giveNotice = mutation({
 export const withdrawNotice = mutation({
   args: { licenceId: v.id("licences") },
   handler: async (ctx, { licenceId }) => {
+    const actor = await requireEditor(ctx);
     const checklist = await findChecklist(ctx, licenceId, "move_out");
     if (!checklist) return;
-    if (checklist.status === "complete") throw new ConvexError("The licensee has already moved out");
+    if (checklist.status === "complete") fail("CONFLICT", "The licensee has already moved out");
     for (const t of await tasksOf(ctx, checklist._id)) await ctx.db.delete(t._id);
     await ctx.db.delete(checklist._id);
     await ctx.scheduler.runAfter(0, internal.reminders.checkLicence, { licenceId });
+    await writeAudit(ctx, { actor, action: "notice.withdraw", resourceType: "licence", resourceId: licenceId });
   },
 });
 
@@ -172,12 +191,15 @@ export const updateTask = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, { taskId, status, ...fields }) => {
+    const actor = await requireEditor(ctx);
+    fields.reference = fields.reference === undefined ? undefined : (optionalText(fields.reference, "Reference", 60) ?? "");
+    fields.notes = fields.notes === undefined ? undefined : (optionalText(fields.notes, "Notes", LIMITS.long) ?? "");
     const task = await ctx.db.get(taskId);
-    if (!task) throw new ConvexError("Task not found");
+    if (!task) fail("NOT_FOUND", "Task not found");
     const checklist = (await ctx.db.get(task.checklistId))!;
     const step = templateStep(checklist.kind, task.stepKey);
     for (const d of [fields.doneDate, fields.paidDate]) {
-      if (d && !isIsoDate(d)) throw new ConvexError("Enter a valid date");
+      if (d && !isIsoDate(d)) fail("VALIDATION", "Enter a valid date");
     }
 
     const patch: Partial<Doc<"checklistTasks">> = {};
@@ -192,10 +214,10 @@ export const updateTask = mutation({
           ...blockers(checklist.kind, task.stepKey, all),
           ...(await extraBlockers(ctx, await ctx.db.get(task.licenceId), task.stepKey)),
         ];
-        if (waiting.length) throw new ConvexError(`Finish these first: ${waiting.join("; ")}`);
+        if (waiting.length) fail("VALIDATION", `Finish these first: ${waiting.join("; ")}`);
         patch.doneDate = patch.doneDate ?? task.doneDate ?? todayInUk();
       }
-      if (status === "na" && step?.critical) throw new ConvexError("This step can't be skipped");
+      if (status === "na" && step?.critical) fail("VALIDATION", "This step can't be skipped");
       if (status === "todo") {
         patch.doneDate = undefined;
         patch.paidDate = undefined;
@@ -203,6 +225,13 @@ export const updateTask = mutation({
       patch.status = status;
     }
     await ctx.db.patch(taskId, patch);
+    await writeAudit(ctx, {
+      actor,
+      action: "checklist.task_update",
+      resourceType: "task",
+      resourceId: taskId,
+      summary: `${checklist.kind} ${task.stepKey}${status ? ` → ${status}` : ""}`,
+    });
 
     // Complete (or re-open) the checklist.
     const all = await tasksOf(ctx, checklist._id);
@@ -277,6 +306,7 @@ function describe(
 export const forLicence = query({
   args: { licenceId: v.id("licences") },
   handler: async (ctx, { licenceId }) => {
+    await requireMember(ctx);
     const today = todayInUk();
     const result: Record<ChecklistKind, null | (Doc<"checklists"> & { tasks: ReturnType<typeof describe>[] })> = {
       move_in: null,
@@ -302,6 +332,7 @@ export const forLicence = query({
 export const dueSoon = query({
   args: {},
   handler: async (ctx) => {
+    await requireMember(ctx);
     const today = todayInUk();
     const horizon = addDays(today, 7);
     const tasks = await ctx.db

@@ -80,7 +80,36 @@ npm run typecheck # typecheck frontend and Convex functions
 npm run build     # production build of the frontend
 ```
 
-To deploy, run `npx convex deploy` for the backend, then host the `vite build` output on any static host (Vercel, Netlify, etc.).
+## Deploying to a self-hosted Convex backend
+
+> ⚠️ **Add log-in before putting real client data in.** The app has no authentication yet. Every Convex query and mutation can be called by anyone who can reach the backend URL, even without the website. Until log-in is added, keep the backend and the website reachable only from the office network or VPN, or behind your reverse proxy's authentication.
+
+Run these on any machine with Node 20+ that can reach the Convex server:
+
+1. Set up the environment file. Copy `.env.example` to `.env.local` and fill it in. Get the admin key on the server with `docker compose exec backend ./generate_admin_key.sh`.
+2. Install and deploy:
+   ```bash
+   npm install
+   npm run deploy
+   ```
+   This pushes the schema, functions and the daily reminder cron to your Convex backend. It also builds the website into `dist/`, pointed at that backend.
+3. Load the starting data (the four sites and the licensor details from the standard agreement). This is safe to run again because it never overwrites anything:
+   ```bash
+   npm run seed
+   ```
+4. Serve the `dist/` folder from any web server, e.g. nginx:
+   ```nginx
+   server {
+     listen 443 ssl;
+     server_name crm.example.com;
+     root /var/www/carlton-crm;        # contents of dist/
+     location / { try_files $uri /index.html; }
+   }
+   ```
+
+Re-run `npm run deploy` after every change. In the Convex dashboard (self-hosted: usually port 6791), the **Schedules → Crons** page should show the daily "licence reminders" job.
+
+`npm run dev` also works against the self-hosted backend for development. Use a separate backend for testing if you can, because `dev` pushes code live.
 
 ## Project layout
 

@@ -1,0 +1,8 @@
+node_modules
+dist
+.git
+*.zip
+# Never send secrets (the Convex admin key lives in .env.local) into the build
+.env
+.env.*
+!.env.example

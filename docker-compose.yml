@@ -1,0 +1,16 @@
+# Website for Carlton CRM.
+#   1. Put VITE_CONVEX_URL (the PUBLIC https address of the Convex backend)
+#      in a file called .env next to this one, or export it in your shell.
+#   2. docker compose up -d --build
+# Binds to localhost only; publish it through your reverse proxy.
+services:
+  web:
+    build:
+      context: .
+      args:
+        VITE_CONVEX_URL: ${VITE_CONVEX_URL:?Set VITE_CONVEX_URL to your Convex backend URL}
+    image: carlton-crm-web
+    container_name: carlton-crm-web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3230}:80"

@@ -97,15 +97,47 @@ Run these on any machine with Node 20+ that can reach the Convex server:
    ```bash
    npm run seed
    ```
-4. Serve the `dist/` folder from any web server, e.g. nginx:
+4. Run the website in Docker (see below).
+
+### Website container
+
+The website is a static React app served by nginx in a container (`Dockerfile`, `docker-compose.yml`). People's browsers connect **directly** to the Convex backend, so the backend needs a public HTTPS address on your reverse proxy, and that address is built into the site.
+
+1. Create `.env` next to `docker-compose.yml`:
+   ```
+   VITE_CONVEX_URL=https://carlton-convex.example.com
+   WEB_PORT=3230
+   ```
+2. Build and start it. It listens on `127.0.0.1:3230` only:
+   ```bash
+   docker compose up -d --build
+   ```
+3. Publish both through the reverse proxy. Convex uses WebSockets, so the upgrade headers matter:
    ```nginx
+   # Website
    server {
      listen 443 ssl;
      server_name crm.example.com;
-     root /var/www/carlton-crm;        # contents of dist/
-     location / { try_files $uri /index.html; }
+     location / { proxy_pass http://127.0.0.1:3230; proxy_set_header Host $host; }
+   }
+
+   # Convex backend (Carlton instance on 3220)
+   server {
+     listen 443 ssl;
+     server_name carlton-convex.example.com;
+     location / {
+       proxy_pass http://127.0.0.1:3220;
+       proxy_http_version 1.1;
+       proxy_set_header Upgrade $http_upgrade;
+       proxy_set_header Connection "upgrade";
+       proxy_set_header Host $host;
+       proxy_read_timeout 3600s;
+     }
    }
    ```
+   In the Convex backend's own compose settings, set `CONVEX_CLOUD_ORIGIN` to that public URL, then restart it.
+
+After code changes: `git pull`, `npm run deploy` (backend), then `docker compose up -d --build` (website). If the Convex URL changes, rebuild the website.
 
 Re-run `npm run deploy` after every change. In the Convex dashboard (self-hosted: usually port 6791), the **Schedules → Crons** page should show the daily "licence reminders" job.
 

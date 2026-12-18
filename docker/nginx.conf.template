@@ -1,0 +1,68 @@
+# Carlton CRM website. nginx's entrypoint fills in ${WEB_PORT} and
+# ${CONVEX_SITE_UPSTREAM} from the container environment at start-up.
+# The container uses the host's network so it can reach the Convex backend
+# on 127.0.0.1; it listens on localhost only and sits behind your reverse proxy.
+
+# The reverse proxy in front adds the visitor's address to X-Forwarded-For.
+# Only trust that header from localhost, and take the address the proxy
+# added (the last one), so a visitor can't fake their IP to dodge the
+# sign-in rate limits.
+set_real_ip_from 127.0.0.1;
+set_real_ip_from ::1;
+real_ip_header X-Forwarded-For;
+real_ip_recursive off;
+
+map $http_x_forwarded_proto $public_proto {
+  default $http_x_forwarded_proto;
+  ""      $scheme;
+}
+
+server {
+  listen 127.0.0.1:${WEB_PORT};
+  server_name _;
+  root /usr/share/nginx/html;
+  server_tokens off;
+  client_max_body_size 64k;
+
+  # nginx drops server-level headers in any location that sets its own,
+  # so the security headers are included in each location.
+
+  # Sign-in, sign-out and session cookies. Served from the CRM's own address
+  # so the cookies are first-party and httpOnly; forwarded to the Convex
+  # backend's HTTP actions.
+  location /api/auth/ {
+    include /etc/nginx/security-headers.inc;
+    add_header Cache-Control "no-store" always;
+    proxy_pass ${CONVEX_SITE_UPSTREAM};
+    proxy_http_version 1.1;
+    proxy_set_header X-Better-Auth-Forwarded-Host $host;
+    proxy_set_header X-Better-Auth-Forwarded-Proto $public_proto;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For "";
+    proxy_set_header X-Forwarded-Host "";
+    proxy_set_header X-Forwarded-Proto "";
+    proxy_read_timeout 30s;
+  }
+
+  # Hashed build assets can be cached forever
+  location /assets/ {
+    include /etc/nginx/security-headers.inc;
+    add_header Cache-Control "public, max-age=31536000, immutable";
+    try_files $uri =404;
+  }
+
+  location = /healthz {
+    access_log off;
+    return 200 "ok\n";
+  }
+
+  # Single-page app: everything else serves index.html (never cached)
+  location / {
+    include /etc/nginx/security-headers.inc;
+    add_header Cache-Control "no-cache";
+    try_files $uri /index.html;
+  }
+
+  gzip on;
+  gzip_types text/css application/javascript application/json image/svg+xml;
+}

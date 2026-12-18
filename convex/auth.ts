@@ -14,6 +14,7 @@ import { convex } from "@convex-dev/better-auth/plugins";
 import { betterAuth } from "better-auth/minimal";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { components, internal } from "./_generated/api";
+import { internalAction } from "./_generated/server";
 import type { DataModel } from "./_generated/dataModel";
 import authConfig from "./auth.config";
 import { MIN_PASSWORD_LENGTH } from "./lib/validation";
@@ -115,3 +116,17 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
     plugins: [convex({ authConfig, jwks: process.env.JWKS })],
   });
 };
+
+/**
+ * Creates a new signing key and prints its public key set, for the JWKS
+ * environment variable. Internal: only runnable with the admin key.
+ *   npx convex run auth:rotateKeys | npx convex env set JWKS
+ * Rotating signs everyone out.
+ */
+export const rotateKeys = internalAction({
+  args: {},
+  handler: async (ctx) => {
+    const auth = createAuth(ctx);
+    return await auth.api.rotateKeys();
+  },
+});

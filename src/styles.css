@@ -124,3 +124,18 @@ a.button:hover { background: var(--info-bg); }
 .saved { color: var(--ok); }
 label .link { justify-self: start; color: var(--primary); }
 .grid label.checkbox, .figures label.checkbox { display: flex; gap: 6px; align-items: center; }
+
+/* Sign-in pages */
+fieldset.plain { border: none; margin: 0; padding: 0; min-width: 0; }
+.auth-page { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.auth-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 28px; width: min(420px, 100%); }
+.auth-card h1 { font-size: 1.3rem; margin: 4px 0 12px; }
+.auth-brand { color: var(--primary); font-weight: 700; letter-spacing: 0.02em; }
+.auth-form { display: grid; gap: 12px; margin: 12px 0; }
+.auth-form label { display: grid; gap: 4px; font-size: 0.9rem; font-weight: 500; }
+.invite-form { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; margin-bottom: 8px; }
+.invite-form .full { grid-column: 1 / -1; margin: 0; }
+.invite-created { background: var(--ok-bg); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+.invite-created input { margin-top: 6px; font-family: ui-monospace, monospace; font-size: 0.85rem; }
+.audit { max-height: 60vh; overflow-y: auto; }
+.audit td { white-space: normal; }

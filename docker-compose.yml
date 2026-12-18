@@ -2,7 +2,9 @@
 #   1. Put VITE_CONVEX_URL (the PUBLIC https address of the Convex backend)
 #      in a file called .env next to this one, or export it in your shell.
 #   2. docker compose up -d --build
-# Binds to localhost only; publish it through your reverse proxy.
+# Uses the host's network so it can forward sign-in requests to the Convex
+# backend on 127.0.0.1, but listens on 127.0.0.1 only: publish it through
+# your reverse proxy.
 services:
   web:
     build:
@@ -12,5 +14,8 @@ services:
     image: carlton-crm-web
     container_name: carlton-crm-web
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:${WEB_PORT:-3230}:80"
+    network_mode: host
+    environment:
+      WEB_PORT: ${WEB_PORT:-3230}
+      # The Convex backend's HTTP actions port on this server (3211 inside its container).
+      CONVEX_SITE_UPSTREAM: ${CONVEX_SITE_UPSTREAM:-http://127.0.0.1:3221}

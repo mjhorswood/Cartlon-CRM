@@ -72,6 +72,8 @@ npm run dev
 
 The first `npm run dev` asks you to log in to Convex and create a project. It writes `VITE_CONVEX_URL` to `.env.local` and regenerates `convex/_generated`.
 
+To sign in during development, add `CONVEX_SITE_URL` (the backend's HTTP actions address, e.g. `http://127.0.0.1:3221`) to `.env.local` so Vite forwards `/api/auth` to it, and set the dev backend's `SITE_URL` to `http://localhost:5173`.
+
 Other scripts:
 
 ```bash
@@ -82,31 +84,54 @@ npm run build     # production build of the frontend
 
 ## Deploying to a self-hosted Convex backend
 
-> ⚠️ **Add log-in before putting real client data in.** The app has no authentication yet. Every Convex query and mutation can be called by anyone who can reach the backend URL, even without the website. Until log-in is added, keep the backend and the website reachable only from the office network or VPN, or behind your reverse proxy's authentication.
+Staff sign in with an email address and password. Accounts are by invitation only (see **Sign-in and security** below), and the auth settings must be in place **before** the first deploy, or the deploy fails on purpose.
 
 Run these on any machine with Node 20+ that can reach the Convex server:
 
 1. Set up the environment file. Copy `.env.example` to `.env.local` and fill it in. Get the admin key on the server with `docker compose exec backend ./generate_admin_key.sh`.
-2. Install and deploy:
+2. Set the two sign-in settings on the Convex backend (once). `SITE_URL` is the public address of the **website**, not of Convex:
+   ```bash
+   npx convex env set BETTER_AUTH_SECRET "$(openssl rand -hex 32)"
+   ```
+   ```bash
+   npx convex env set SITE_URL https://crm.example.com
+   ```
+3. Install and deploy:
    ```bash
    npm install
    npm run deploy
    ```
    This pushes the schema, functions and the daily reminder cron to your Convex backend. It also builds the website into `dist/`, pointed at that backend.
-3. Load the starting data (the four sites and the licensor details from the standard agreement). This is safe to run again because it never overwrites anything:
+4. Load the starting data (the four sites and the licensor details from the standard agreement). This is safe to run again because it never overwrites anything:
    ```bash
    npm run seed
    ```
-4. Run the website in Docker (see below).
+5. Fix the sign-in signing key, so the backend never has to fetch it over the network, then deploy again so it's used:
+   ```bash
+   npx convex run auth:rotateKeys | npx convex env set JWKS
+   ```
+   ```bash
+   npm run deploy
+   ```
+6. Run the website in Docker (see below).
+7. Invite the first administrator. This only works while there are no users at all:
+   ```bash
+   npx convex run members:bootstrapInvite '{"email":"you@example.com"}'
+   ```
+   It prints a link. Open it, choose a name and a password of at least 12 characters, and you're in. Invite everyone else from **Users** in the app.
 
 ### Website container
 
-The website is a static React app served by nginx in a container (`Dockerfile`, `docker-compose.yml`). People's browsers connect **directly** to the Convex backend, so the backend needs a public HTTPS address on your reverse proxy, and that address is built into the site.
+The website is a static React app served by nginx in a container (`Dockerfile`, `docker-compose.yml`). People's browsers connect **directly** to the Convex backend for data, so the backend needs a public HTTPS address on your reverse proxy, and that address is built into the site.
+
+Sign-in requests (`/api/auth/…`) go to the website's own address, and its nginx forwards them to the Convex backend's HTTP actions port (`127.0.0.1:3221`, set with `CONVEX_SITE_UPSTREAM`). That keeps the session cookie first-party and unreadable by scripts. The container uses the host's network for this but listens on `127.0.0.1` only.
 
 1. Create `.env` next to `docker-compose.yml`:
    ```
    VITE_CONVEX_URL=https://carlton-convex.example.com
    WEB_PORT=3230
+   # Optional: where the Convex HTTP actions port is on this server (default below)
+   CONVEX_SITE_UPSTREAM=http://127.0.0.1:3221
    ```
 2. Build and start it. It listens on `127.0.0.1:3230` only:
    ```bash
@@ -118,7 +143,13 @@ The website is a static React app served by nginx in a container (`Dockerfile`, 
    server {
      listen 443 ssl;
      server_name crm.example.com;
-     location / { proxy_pass http://127.0.0.1:3230; proxy_set_header Host $host; }
+     location / {
+       proxy_pass http://127.0.0.1:3230;
+       proxy_set_header Host $host;
+       # Needed: the sign-in rate limits work per visitor IP address
+       proxy_set_header X-Forwarded-For $remote_addr;
+       proxy_set_header X-Forwarded-Proto https;
+     }
    }
 
    # Convex backend (Carlton instance on 3220)
@@ -143,6 +174,29 @@ Re-run `npm run deploy` after every change. In the Convex dashboard (self-hosted
 
 `npm run dev` also works against the self-hosted backend for development. Use a separate backend for testing if you can, because `dev` pushes code live.
 
+## Sign-in and security
+
+Modelled on the AYC InfoHub security brief, with two-factor sign-in left for later.
+
+- **Sign-in:** email and password through Better Auth, running inside the Convex backend. Passwords must be 12–128 characters. Sessions last a day (refreshed while in use). Sign-in, sign-up and password changes are rate-limited per IP address.
+- **Invitation only:** there's no open sign-up. An admin invites someone from **Users**, which makes a single-use link valid for 7 days. Only a hash of the link's token is stored, and the token sits after `#` in the link so it never reaches server logs. Unknown, used, cancelled and expired links all give the same answer.
+- **One guard on every function:** every query and mutation checks the session, that it hasn't expired, and that the person is still a member, before doing anything. It fails closed: missing settings stop the deploy rather than running unprotected. The only functions open to signed-out visitors are "who am I" and "is this invite link valid".
+- **Roles:**
+
+  | Role | Can |
+  |---|---|
+  | Admin | everything, plus users, settings, site settings and the activity log |
+  | Staff | add and edit licences, run checklists, dismiss reminders |
+  | Read only | view everything, change nothing |
+
+  Roles are checked on the server. Removing someone or changing their role takes effect immediately, and removing someone signs them out everywhere. The last admin can't be removed or demoted.
+- **Activity log:** sign-ins, invites, role changes, removals and every change to licences, checklists, reminders, sites and settings are recorded with who did it and when. Admins see it under **Users → Activity log**.
+- **Website headers:** strict Content-Security-Policy (scripts only from the site itself, connections only to the site and its Convex backend), HSTS, no framing, no camera/microphone/location.
+- **Forgotten passwords:** there's no email sending yet, so an admin removes the person and invites them again.
+- **Not included yet:** two-factor sign-in (`REQUIRE_TWO_FACTOR` in `convex/access.ts` is where it switches on), email sending, and an IP allow-list.
+
+`convex/security.test.ts` checks the guard: signed-out, expired, non-member and wrong-role callers are all refused, and invites, removals and role changes behave as described.
+
 ## Project layout
 
 ```
@@ -165,8 +219,8 @@ src/
 
 ## Not built yet / suggested next steps
 
-- **Log-in:** the app currently has no authentication. Add [Convex Auth](https://labs.convex.dev/auth) (or Clerk) before putting real client data in it.
-- **Who did what:** once log-in exists, record which member of staff ticked each step.
+- **Two-factor sign-in** (authenticator app), and password reset by email.
+- **Who ticked each step** shown on the checklist itself (it's already in the activity log).
 - **Sending emails from the app:** checklist emails currently open in the user's own email program (mailto links). They could be sent directly, and IT tickets raised automatically.
 - **Email reminders:** reminders appear in the app only. Emails could go out through Resend (or similar) from a Convex action called by the daily check.
 - CSV import of existing licences and CSV/Excel export.

@@ -3,6 +3,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { daysBetween, todayInUk } from "../../convex/lib/dates";
 import { formatUkDate } from "../format";
+import { useCanEdit } from "../lib/me";
 
 function describeOffset(days: number) {
   if (days === 0) return "Ends today";
@@ -14,6 +15,7 @@ function describeOffset(days: number) {
 export function RemindersPanel({ onOpenLicence }: { onOpenLicence: (id: Id<"licences">) => void }) {
   const reminders = useQuery(api.reminders.listOpen);
   const acknowledge = useMutation(api.reminders.acknowledge);
+  const canEdit = useCanEdit();
   if (!reminders || reminders.length === 0) return null;
   const today = todayInUk();
 
@@ -30,7 +32,7 @@ export function RemindersPanel({ onOpenLicence }: { onOpenLicence: (id: Id<"lice
               {describeOffset(r.daysBefore)} · ends {formatUkDate(r.endDate)} (
               {daysBetween(today, r.endDate)} days)
             </span>
-            <button onClick={() => acknowledge({ id: r._id })}>Dismiss</button>
+            {canEdit && <button onClick={() => acknowledge({ id: r._id })}>Dismiss</button>}
           </li>
         ))}
       </ul>

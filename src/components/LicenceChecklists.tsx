@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "convex/react";
-import { ConvexError } from "convex/values";
+import { errorMessage } from "../lib/errors";
+import { useCanEdit } from "../lib/me";
 import { useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -23,6 +24,7 @@ export function LicenceChecklists({
   const settings = useQuery(api.settings.get);
   const startMoveIn = useMutation(api.checklists.startMoveIn);
   const withdraw = useMutation(api.checklists.withdrawNotice);
+  const canEdit = useCanEdit();
 
   if (!checklists || !licence || !sites || !settings) return <p className="muted">Loading…</p>;
   const checklist = checklists[kind];
@@ -32,12 +34,16 @@ export function LicenceChecklists({
     return kind === "move_in" ? (
       <div className="empty-state">
         <p>No move-in checklist for this licence. Licences added for existing licensees don't have one.</p>
-        <button className="primary" onClick={() => startMoveIn({ licenceId })}>
-          Start move-in checklist
-        </button>
+        {canEdit && (
+          <button className="primary" onClick={() => startMoveIn({ licenceId })}>
+            Start move-in checklist
+          </button>
+        )}
       </div>
-    ) : (
+    ) : canEdit ? (
       <GiveNotice licenceId={licenceId} noticeWeeks={licence.noticeWeeks} endDate={licence.endDate} />
+    ) : (
+      <p className="muted">No notice has been given for this licence.</p>
     );
   }
 
@@ -49,7 +55,7 @@ export function LicenceChecklists({
             Notice given {formatUkDate(checklist.noticeDate!)} · leaving{" "}
             <strong>{formatUkDate(checklist.vacateDate!)}</strong>
           </div>
-          {checklist.status === "open" && (
+          {checklist.status === "open" && canEdit && (
             <button
               className="ghost"
               onClick={() => {
@@ -114,7 +120,7 @@ function GiveNotice({
         try {
           await giveNotice({ licenceId, noticeDate, vacateDate });
         } catch (err) {
-          setError(err instanceof ConvexError ? String(err.data) : "Couldn't record notice");
+          setError(errorMessage(err, "Couldn't record notice"));
         }
       }}
     >

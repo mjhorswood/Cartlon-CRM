@@ -1,6 +1,7 @@
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { ConvexError } from "convex/values";
+import { errorMessage } from "../lib/errors";
+import { useCanEdit } from "../lib/me";
 import { useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { formatUkDate } from "../format";
@@ -38,6 +39,7 @@ export function Checklist({
 }
 
 function TaskRow({ task: t, mail }: { task: Task; mail: MailContext }) {
+  const canEdit = useCanEdit();
   const update = useMutation(api.checklists.updateTask);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +49,7 @@ function TaskRow({ task: t, mail }: { task: Task; mail: MailContext }) {
     try {
       await update({ taskId: t._id, ...args });
     } catch (e) {
-      setError(e instanceof ConvexError ? String(e.data) : "Couldn't save");
+      setError(errorMessage(e, "Couldn't save"));
     }
   }
 
@@ -61,7 +63,7 @@ function TaskRow({ task: t, mail }: { task: Task; mail: MailContext }) {
           type="checkbox"
           aria-label={t.title}
           checked={t.status === "done"}
-          disabled={t.status === "na" || (blocked && t.status !== "done")}
+          disabled={!canEdit || t.status === "na" || (blocked && t.status !== "done")}
           title={blocked ? `Waiting for: ${t.blockedBy.join("; ")}` : undefined}
           onChange={(e) => run({ status: e.target.checked ? "done" : "todo" })}
         />
@@ -106,9 +108,9 @@ function TaskRow({ task: t, mail }: { task: Task; mail: MailContext }) {
                 ✉ {action.missing}
               </span>
             ))}
-          <button className="small-btn" onClick={() => setOpen((o) => !o)}>
+          {canEdit && <button className="small-btn" onClick={() => setOpen((o) => !o)}>
             {open ? "Close" : "Details"}
-          </button>
+          </button>}
         </div>
       </div>
       {open && <TaskDetails task={t} onSave={run} onClose={() => setOpen(false)} />}

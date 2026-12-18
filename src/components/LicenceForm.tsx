@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "convex/react";
-import { ConvexError } from "convex/values";
+import { errorMessage } from "../lib/errors";
+import { useCanEdit } from "../lib/me";
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -47,6 +48,7 @@ export function LicenceForm({
   initialTab?: LicenceTab;
   onClose: () => void;
 }) {
+  const canEdit = useCanEdit();
   const [tab, setTab] = useState<LicenceTab>(licenceId ? initialTab : "details");
   const [startMoveIn, setStartMoveIn] = useState(true);
   const existing = useQuery(api.licences.get, licenceId ? { id: licenceId } : "skip");
@@ -133,7 +135,7 @@ export function LicenceForm({
     try {
       let siteId = form.siteId as Id<"sites">;
       if (form.siteId === NEW_SITE) siteId = await createSite({ name: newSiteName });
-      if (!siteId) throw new ConvexError("Choose a site");
+      if (!siteId) return setError("Choose a site");
       const payload = {
         companyName: form.companyName,
         siteId,
@@ -166,7 +168,7 @@ export function LicenceForm({
         onClose();
       }
     } catch (err) {
-      setError(err instanceof ConvexError ? String(err.data) : "Something went wrong saving the licence");
+      setError(errorMessage(err, "Something went wrong saving the licence"));
     } finally {
       setSaving(false);
     }
@@ -209,6 +211,7 @@ export function LicenceForm({
         ) : (
       <form onSubmit={onSubmit}>
         {existing && <AgreementReadiness readiness={existing.readiness} />}
+        <fieldset className="plain" disabled={!canEdit}>
 
         <div className="grid">
           <label className="full">
@@ -363,11 +366,13 @@ export function LicenceForm({
           </label>
         )}
 
+        </fieldset>
+
         {error && <p className="error">{error}</p>}
         {saved && <p className="small saved">✓ Saved</p>}
 
         <div className="actions">
-          {existing && (
+          {existing && canEdit && (
             <button type="button" className="ghost" onClick={toggleArchive}>
               {existing.archived ? "Restore" : "Archive"}
             </button>
@@ -376,9 +381,11 @@ export function LicenceForm({
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="primary" disabled={saving}>
-            {saving ? "Saving…" : "Save"}
-          </button>
+          {canEdit && (
+            <button type="submit" className="primary" disabled={saving}>
+              {saving ? "Saving…" : "Save"}
+            </button>
+          )}
         </div>
       </form>
         )}

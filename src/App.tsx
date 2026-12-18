@@ -4,7 +4,11 @@ import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import type { LicenceStatus } from "../convex/lib/dates";
 import { LicenceForm, type LicenceTab } from "./components/LicenceForm";
+import { AccountDialog } from "./components/AccountDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
+import { UsersDialog } from "./components/UsersDialog";
+import { authClient } from "./lib/auth-client";
+import { useMe } from "./lib/me";
 import { TasksPanel } from "./components/TasksPanel";
 import { LicenceTable } from "./components/LicenceTable";
 import { RemindersPanel } from "./components/RemindersPanel";
@@ -20,6 +24,9 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState<LicenceStatus | "">("");
   const [editing, setEditing] = useState<Editing>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showUsers, setShowUsers] = useState(false);
+  const [showAccount, setShowAccount] = useState(false);
+  const me = useMe();
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -48,10 +55,19 @@ export default function App() {
           <p className="muted">Licence management</p>
         </div>
         <div className="header-actions">
-          <button onClick={() => setShowSettings(true)}>Settings</button>
-          <button className="primary" onClick={() => setEditing({ mode: "new" })}>
-            + New licence
+          {me.role === "admin" && <button onClick={() => setShowUsers(true)}>Users</button>}
+          {me.role === "admin" && <button onClick={() => setShowSettings(true)}>Settings</button>}
+          <button onClick={() => setShowAccount(true)} title={me.email}>
+            {me.name}
           </button>
+          <button className="ghost" onClick={() => authClient.signOut()}>
+            Sign out
+          </button>
+          {me.role !== "readonly" && (
+            <button className="primary" onClick={() => setEditing({ mode: "new" })}>
+              + New licence
+            </button>
+          )}
         </div>
       </header>
 
@@ -117,6 +133,8 @@ export default function App() {
         />
       )}
       {showSettings && <SettingsDialog onClose={() => setShowSettings(false)} />}
+      {showUsers && <UsersDialog onClose={() => setShowUsers(false)} />}
+      {showAccount && <AccountDialog onClose={() => setShowAccount(false)} />}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import { requireAdmin, requireMember } from "./access";
 import { writeAudit } from "./audit";
 import { optionalEmail, optionalText, LIMITS } from "./lib/validation";
@@ -63,18 +63,39 @@ export const applyAgreementDefaults = mutation({
   args: {},
   handler: async (ctx) => {
     const actor = await requireAdmin(ctx);
-    await writeAudit(ctx, { actor, action: "settings.update", resourceType: "settings", summary: "Filled from standard agreement" });
-    const defaults = {
-      licensorName: "Carlton Enterprises Limited",
-      licensorCompanyNumber: "02243732",
-      licensorRegisteredOffice: "St Martins House Business Centre, Ockham Road South, East Horsley, Surrey KT24 6RX",
-      noticeContacts: "Toby Smith or Alan Smith in his absence",
-    };
-    const existing = await ctx.db.query("settings").first();
-    if (!existing) return void (await ctx.db.insert("settings", defaults));
+    await applyAgreementDefaultsFor(ctx, actor);
+  },
+});
+
+/** Same, from the command line / deploy.sh (admin key only): npx convex run settings:seed */
+export const seed = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    return await applyAgreementDefaultsFor(ctx, null);
+  },
+});
+
+async function applyAgreementDefaultsFor(ctx: MutationCtx, actor: Parameters<typeof writeAudit>[1]["actor"]) {
+  const defaults = {
+    licensorName: "Carlton Enterprises Limited",
+    licensorCompanyNumber: "02243732",
+    licensorRegisteredOffice: "St Martins House Business Centre, Ockham Road South, East Horsley, Surrey KT24 6RX",
+    noticeContacts: "Toby Smith or Alan Smith in his absence",
+  };
+  const existing = await ctx.db.query("settings").first();
+  let changed = true;
+  if (!existing) {
+    await ctx.db.insert("settings", defaults);
+  } else {
     const patch = Object.fromEntries(
       Object.entries(defaults).filter(([k]) => !existing[k as keyof typeof defaults]),
     );
-    await ctx.db.patch(existing._id, patch);
-  },
-});
+    changed = Object.keys(patch).length > 0;
+    if (changed) await ctx.db.patch(existing._id, patch);
+  }
+  // Only log it when something was actually filled in, so re-running deploy.sh stays quiet.
+  if (changed) {
+    await writeAudit(ctx, { actor, action: "settings.update", resourceType: "settings", summary: "Filled from standard agreement" });
+  }
+  return { changed };
+}

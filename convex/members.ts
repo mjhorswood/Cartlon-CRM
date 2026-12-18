@@ -217,3 +217,9 @@ export const remove = mutation({
     await writeAudit(ctx, { actor, action: "member.remove", resourceType: "member", resourceId: id, summary: member.email });
   },
 });
+
+/** For deploy.sh (admin key only): is there anyone who can sign in yet? */
+export const hasMembers = internalQuery({
+  args: {},
+  handler: async (ctx) => (await ctx.db.query("members").first()) !== null,
+});

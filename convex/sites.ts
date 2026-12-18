@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import { requireAdmin, requireEditor, requireMember } from "./access";
 import { writeAudit } from "./audit";
 import { fail } from "./lib/errors";
@@ -95,20 +95,40 @@ export const addCarltonSites = mutation({
   args: {},
   handler: async (ctx) => {
     const actor = await requireAdmin(ctx);
-    await writeAudit(ctx, { actor, action: "site.update", resourceType: "site", summary: "Added / completed Carlton's 4 sites" });
-    for (const site of CARLTON_SITES) {
-      const existing = await ctx.db
-        .query("sites")
-        .withIndex("by_name", (q) => q.eq("name", site.name))
-        .first();
-      if (!existing) {
-        await ctx.db.insert("sites", site);
-        continue;
-      }
-      const patch = Object.fromEntries(
-        Object.entries(site).filter(([k]) => existing[k as keyof typeof existing] === undefined),
-      );
-      await ctx.db.patch(existing._id, patch);
-    }
+    await addCarltonSitesFor(ctx, actor);
   },
 });
+
+/** Same, from the command line / deploy.sh (admin key only): npx convex run sites:seed */
+export const seed = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    return await addCarltonSitesFor(ctx, null);
+  },
+});
+
+async function addCarltonSitesFor(ctx: MutationCtx, actor: Parameters<typeof writeAudit>[1]["actor"]) {
+  let changed = false;
+  for (const site of CARLTON_SITES) {
+    const existing = await ctx.db
+      .query("sites")
+      .withIndex("by_name", (q) => q.eq("name", site.name))
+      .first();
+    if (!existing) {
+      await ctx.db.insert("sites", site);
+      changed = true;
+      continue;
+    }
+    const patch = Object.fromEntries(
+      Object.entries(site).filter(([k]) => existing[k as keyof typeof existing] === undefined),
+    );
+    if (Object.keys(patch).length === 0) continue;
+    await ctx.db.patch(existing._id, patch);
+    changed = true;
+  }
+  // Only log it when something was actually added, so re-running deploy.sh stays quiet.
+  if (changed) {
+    await writeAudit(ctx, { actor, action: "site.update", resourceType: "site", summary: "Added / completed Carlton's 4 sites" });
+  }
+  return { changed };
+}

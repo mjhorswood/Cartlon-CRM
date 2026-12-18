@@ -231,6 +231,22 @@ describe("invites", () => {
     await signedIn(t, "admin@example.com", "admin");
     await expectCode(t.mutation(internal.members.bootstrapInvite, { email: "attacker@example.com" }), "FORBIDDEN");
   });
+
+  it("deploy.sh's admin-key-only helpers work without a signed-in user and never overwrite", async () => {
+    const t = setup();
+    expect(await t.query(internal.members.hasMembers, {})).toBe(false);
+    expect(await t.mutation(internal.sites.seed, {})).toEqual({ changed: true });
+    expect(await t.mutation(internal.settings.seed, {})).toEqual({ changed: true });
+    expect(await t.mutation(internal.sites.seed, {})).toEqual({ changed: false });
+    expect(await t.mutation(internal.settings.seed, {})).toEqual({ changed: false });
+    const admin = await signedIn(t, "admin@example.com", "admin");
+    expect(await t.query(internal.members.hasMembers, {})).toBe(true);
+    expect((await admin.as.query(api.sites.list, {})).map((s) => s.name).sort()).toEqual([
+      "Austen House", "Chiltern House", "Dorney House", "St Martin's House",
+    ]);
+    const settings = await admin.as.query(api.settings.get, {});
+    expect(settings.licensorName).toBe("Carlton Enterprises Limited");
+  });
 });
 
 describe("removing people and roles", () => {

@@ -84,6 +84,27 @@ npm run build     # production build of the frontend
 
 ## Deploying to a self-hosted Convex backend
 
+### Quick way: `deploy.sh`
+
+On the server, in the project folder:
+
+1. Copy `.env.example` to `.env.local` and fill in `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY`.
+2. Create `.env` with the two public addresses (the script asks for them if they're missing):
+   ```
+   VITE_CONVEX_URL=https://carlton-convex.example.com
+   SITE_URL=https://crm.example.com
+   ```
+3. Run it, the first time with your email so it invites you as the first admin:
+   ```bash
+   ./deploy.sh --admin you@example.com
+   ```
+
+After that, `./deploy.sh` on its own pulls the latest code, runs the tests, deploys the backend, rebuilds the website container and checks it all answers. It's safe to run again: it never replaces the sign-in secret or signing key once they exist, and the starting data never overwrites anything. `./deploy.sh --help` lists the options.
+
+The manual steps below are what the script does.
+
+### Manual steps
+
 Staff sign in with an email address and password. Accounts are by invitation only (see **Sign-in and security** below), and the auth settings must be in place **before** the first deploy, or the deploy fails on purpose.
 
 Run these on any machine with Node 20+ that can reach the Convex server:

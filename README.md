@@ -59,7 +59,7 @@ The fields come from the standard *Licence agreement for the supply of office fa
 
 When notice is given, the earliest leaving date is the later of *notice + notice period* and the end date, because the agreement says notice can't shorten the agreed term.
 
-Under **Settings**, *Add / complete Carlton's 4 sites* creates Austen House (AH), Chiltern House (CH), Dorney House (DH) and St Martin's House (SMH) with the checklist rules. *Fill blanks from the standard agreement* adds the licensor details. Neither button overwrites anything already entered.
+Under **Admin → Sites**, *Add / complete Carlton's 4 sites* creates Austen House (AH), Chiltern House (CH), Dorney House (DH) and St Martin's House (SMH) with the checklist rules. *Fill blanks from the standard agreement* (under **Admin → Settings**) adds the licensor details. Neither button overwrites anything already entered.
 
 One step was added to the sheet: **Return deposit**, after Toby's assessment, with a date-paid field.
 
@@ -204,7 +204,7 @@ Re-run `npm run deploy` after every change. In the Convex dashboard (self-hosted
 Modelled on the AYC InfoHub security brief, with two-factor sign-in left for later.
 
 - **Sign-in:** email and password through Better Auth, running inside the Convex backend. Passwords must be 12–128 characters. Sessions last a day (refreshed while in use). Sign-in, sign-up and password changes are rate-limited per IP address.
-- **Invitation only:** there's no open sign-up. An admin invites someone from **Users**, which makes a single-use link valid for 7 days. Only a hash of the link's token is stored, and the token sits after `#` in the link so it never reaches server logs. Unknown, used, cancelled and expired links all give the same answer.
+- **Invitation only:** there's no open sign-up. An admin invites someone from **Admin → Users**, which makes a single-use link valid for 7 days. Only a hash of the link's token is stored, and the token sits after `#` in the link so it never reaches server logs. Unknown, used, cancelled and expired links all give the same answer.
 - **One guard on every function:** every query and mutation checks the session, that it hasn't expired, and that the person is still a member, before doing anything. It fails closed: missing settings stop the deploy rather than running unprotected. The only functions open to signed-out visitors are "who am I" and "is this invite link valid".
 - **Roles:**
 
@@ -215,7 +215,7 @@ Modelled on the AYC InfoHub security brief, with two-factor sign-in left for lat
   | Read only | view everything, change nothing |
 
   Roles are checked on the server. Removing someone or changing their role takes effect immediately, and removing someone signs them out everywhere. The last admin can't be removed or demoted.
-- **Activity log:** sign-ins, invites, role changes, removals and every change to licences, checklists, reminders, sites and settings are recorded with who did it and when. Admins see it under **Users → Activity log**.
+- **Activity log:** sign-ins, invites, role changes, removals and every change to licences, checklists, reminders, sites and settings are recorded with who did it and when. Admins see it under **Admin → Activity log**, and each site's page shows the changes made to it.
 - **Website headers:** strict Content-Security-Policy (scripts only from the site itself, connections only to the site and its Convex backend), HSTS, no framing, no camera/microphone/location.
 - **Forgotten passwords:** there's no email sending yet, so an admin removes the person and invites them again.
 - **Not included yet:** two-factor sign-in (`REQUIRE_TWO_FACTOR` in `convex/access.ts` is where it switches on), email sending, and an IP allow-list.
@@ -236,7 +236,12 @@ convex/
   crons.ts         daily reminder schedule (07:00 UTC)
   lib/dates.ts     pure date logic shared with the frontend (+ tests)
 src/
-  App.tsx                     dashboard: stats, reminders, searchable table
+  App.tsx                     header, navigation and page routing
+  lib/router.tsx              small path router (real page addresses)
+  pages/DashboardPage.tsx     licences: stats, reminders, tasks, searchable table
+  pages/AccountPage.tsx       your account, change password
+  pages/admin/                admin section (admins only): overview, users,
+                              sites list + a page per site, settings, activity log
   components/LicenceForm.tsx  create / edit modal
   components/LicenceTable.tsx
   components/RemindersPanel.tsx

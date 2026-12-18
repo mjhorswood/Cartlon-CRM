@@ -3,8 +3,9 @@ import { authClient } from "../lib/auth-client";
 import { useMe } from "../lib/me";
 
 const MIN_PASSWORD = 12;
+const ROLE_NAME = { admin: "Admin", staff: "Staff", readonly: "Read only" } as const;
 
-export function AccountDialog({ onClose }: { onClose: () => void }) {
+export function AccountPage() {
   const me = useMe();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -34,13 +35,24 @@ export function AccountDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={onSubmit}>
+    <>
+      <div className="page-head">
         <h2>Your account</h2>
-        <p>
-          {me.name} · {me.email} · <span className="badge upcoming">{me.role}</span>
-        </p>
-        <h3>Change password</h3>
+      </div>
+      <section className="card">
+        <dl className="facts">
+          <dt>Name</dt>
+          <dd>{me.name}</dd>
+          <dt>Email</dt>
+          <dd>{me.email}</dd>
+          <dt>Role</dt>
+          <dd>
+            <span className="badge upcoming">{ROLE_NAME[me.role]}</span>
+          </dd>
+        </dl>
+      </section>
+      <form className="card narrow" onSubmit={onSubmit}>
+        <h3 className="first">Change password</h3>
         <div className="grid">
           <label className="full">
             Current password
@@ -58,12 +70,9 @@ export function AccountDialog({ onClose }: { onClose: () => void }) {
         {message && <p className={message.ok ? "saved" : "error"}>{message.text}</p>}
         <div className="actions">
           <span className="spacer" />
-          <button type="button" onClick={onClose}>
-            Close
-          </button>
           <button className="primary">Change password</button>
         </div>
       </form>
-    </div>
+    </>
   );
 }

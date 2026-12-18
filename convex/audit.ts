@@ -72,12 +72,30 @@ export const recordSignIn = internalMutation({
   },
 });
 
-/** Most recent entries first (admin only). */
+/**
+ * Most recent entries first (admin only). Optionally only the entries about
+ * one thing, e.g. { resourceType: "site", resourceId: siteId }.
+ */
 export const list = query({
-  args: { limit: v.optional(v.number()) },
-  handler: async (ctx, { limit }) => {
+  args: {
+    limit: v.optional(v.number()),
+    resourceType: v.optional(v.string()),
+    resourceId: v.optional(v.string()),
+  },
+  handler: async (ctx, { limit, resourceType, resourceId }) => {
     await requireAdmin(ctx);
     const n = Math.min(Math.max(Math.trunc(limit ?? 200), 1), 500);
+    if (resourceType) {
+      return await ctx.db
+        .query("auditLog")
+        .withIndex("by_resource", (q) =>
+          resourceId === undefined
+            ? q.eq("resourceType", resourceType)
+            : q.eq("resourceType", resourceType).eq("resourceId", resourceId),
+        )
+        .order("desc")
+        .take(n);
+    }
     return await ctx.db.query("auditLog").order("desc").take(n);
   },
 });

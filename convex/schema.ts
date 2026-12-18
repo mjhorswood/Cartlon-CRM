@@ -45,7 +45,7 @@ export default defineSchema({
     resourceId: v.optional(v.string()),
     summary: v.optional(v.string()),
     metadata: v.optional(v.record(v.string(), v.union(v.string(), v.number(), v.boolean(), v.null()))),
-  }),
+  }).index("by_resource", ["resourceType", "resourceId"]),
 
   /**
    * A building / site that Carlton Enterprises manages.

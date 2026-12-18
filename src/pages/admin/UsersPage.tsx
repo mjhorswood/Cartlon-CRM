@@ -1,8 +1,8 @@
 import { useMutation, useQuery } from "convex/react";
 import { useState, type FormEvent } from "react";
-import { api } from "../../convex/_generated/api";
-import type { Id } from "../../convex/_generated/dataModel";
-import { errorMessage } from "../lib/errors";
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
+import { errorMessage } from "../../lib/errors";
 
 type Role = "admin" | "staff" | "readonly";
 const ROLE_LABEL: Record<Role, string> = {
@@ -11,31 +11,7 @@ const ROLE_LABEL: Record<Role, string> = {
   readonly: "Read only",
 };
 
-export function UsersDialog({ onClose }: { onClose: () => void }) {
-  const [tab, setTab] = useState<"users" | "audit">("users");
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal wide" onClick={(e) => e.stopPropagation()}>
-        <h2>Users &amp; activity</h2>
-        <nav className="tabs">
-          <button className={tab === "users" ? "active" : ""} onClick={() => setTab("users")}>
-            Users
-          </button>
-          <button className={tab === "audit" ? "active" : ""} onClick={() => setTab("audit")}>
-            Activity log
-          </button>
-        </nav>
-        {tab === "users" ? <Users /> : <AuditLog />}
-        <div className="actions">
-          <span className="spacer" />
-          <button onClick={onClose}>Close</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Users() {
+export function UsersPage() {
   const data = useQuery(api.members.list);
   const setRole = useMutation(api.members.setRole);
   const remove = useMutation(api.members.remove);
@@ -53,10 +29,17 @@ function Users() {
 
   if (!data) return <p className="muted">Loading…</p>;
   return (
-    <div>
-      <InviteForm />
+    <>
+      <div className="page-head">
+        <h2>Users</h2>
+      </div>
+      <section className="card">
+        <h3 className="first">Invite someone</h3>
+        <InviteForm />
+      </section>
       {error && <p className="error">{error}</p>}
-      <h3>People with access</h3>
+      <section className="card">
+      <h3 className="first">People with access ({data.members.length})</h3>
       <table>
         <tbody>
           {data.members.map((m) => (
@@ -121,7 +104,8 @@ function Users() {
       <p className="small muted">
         To reset someone&apos;s forgotten password, remove them and send a new invitation.
       </p>
-    </div>
+      </section>
+    </>
   );
 }
 
@@ -192,55 +176,3 @@ function InviteForm() {
   );
 }
 
-const ACTION_LABEL: Record<string, string> = {
-  "auth.sign_in": "Signed in",
-  "member.invite": "Invited a user",
-  "member.invite_revoke": "Cancelled an invitation",
-  "member.join": "Joined",
-  "member.role_change": "Changed a role",
-  "member.remove": "Removed a user",
-  "settings.update": "Changed settings",
-  "site.create": "Added a site",
-  "site.update": "Changed a site",
-  "licence.create": "Added a licence",
-  "licence.update": "Edited a licence",
-  "licence.archive": "Archived a licence",
-  "licence.restore": "Restored a licence",
-  "notice.give": "Recorded notice",
-  "notice.withdraw": "Withdrew notice",
-  "checklist.start": "Started a checklist",
-  "checklist.task_update": "Updated a checklist step",
-  "reminder.dismiss": "Dismissed a reminder",
-};
-
-function AuditLog() {
-  const entries = useQuery(api.audit.list, { limit: 300 });
-  if (!entries) return <p className="muted">Loading…</p>;
-  if (entries.length === 0) return <p className="muted">Nothing recorded yet.</p>;
-  return (
-    <div className="table-wrap audit">
-      <table>
-        <thead>
-          <tr>
-            <th>When</th>
-            <th>Who</th>
-            <th>What</th>
-            <th>Details</th>
-          </tr>
-        </thead>
-        <tbody>
-          {entries.map((e) => (
-            <tr key={e._id}>
-              <td className="small">
-                {new Date(e._creationTime).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}
-              </td>
-              <td className="small">{e.actorEmail}</td>
-              <td>{ACTION_LABEL[e.action] ?? e.action}</td>
-              <td className="small muted">{e.summary}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}

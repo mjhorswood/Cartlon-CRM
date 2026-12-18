@@ -19,6 +19,12 @@ import type { DataModel } from "./_generated/dataModel";
 import authConfig from "./auth.config";
 import { MIN_PASSWORD_LENGTH } from "./lib/validation";
 
+/** The static signing key, or undefined while JWKS is unset or the "none" placeholder (see auth.config.ts). */
+function staticJwks() {
+  const jwks = process.env.JWKS;
+  return jwks && jwks !== "none" ? jwks : undefined;
+}
+
 export const authComponent = createClient<DataModel>(components.betterAuth);
 
 /** Read a required setting; fail closed rather than run with a weak default. */
@@ -113,7 +119,7 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
         },
       },
     },
-    plugins: [convex({ authConfig, jwks: process.env.JWKS })],
+    plugins: [convex({ authConfig, jwks: staticJwks() })],
   });
 };
 

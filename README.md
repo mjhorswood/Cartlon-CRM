@@ -117,6 +117,10 @@ Run these on any machine with Node 20+ that can reach the Convex server:
    ```bash
    npx convex env set SITE_URL https://crm.example.com
    ```
+   And a placeholder for the signing key, which step 5 replaces (Convex won't deploy while it's unset):
+   ```bash
+   npx convex env set JWKS none
+   ```
 3. Install and deploy:
    ```bash
    npm install

@@ -148,14 +148,25 @@ else
   ok "SITE_URL is $SITE_URL"
 fi
 
+# Convex won't deploy while the auth config reads an unset variable, and the
+# signing key can only be created once the code is deployed. So the first time,
+# JWKS is the placeholder "none" (the code then keeps the key in the database),
+# and the real key replaces it after the first deploy.
+if [ -z "$(convex_env_get JWKS)" ]; then
+  convex env set JWKS none >/dev/null
+  ok "Set a temporary JWKS placeholder for the first deploy"
+fi
+
 # ---------- 4. deploy the backend ----------
 step "Deploying the Convex functions"
 convex deploy
 
-if [ -z "$(convex_env_get JWKS)" ]; then
+if [ "$(convex_env_get JWKS)" = none ]; then
   step "Creating the sign-in signing key"
   convex run auth:rotateKeys | convex env set JWKS >/dev/null
-  [ -n "$(convex_env_get JWKS)" ] || die "Couldn't set JWKS"
+  jwks=$(convex_env_get JWKS)
+  [ -n "$jwks" ] && [ "$jwks" != none ] || die "Couldn't set JWKS"
+  unset jwks
   ok "Created JWKS; deploying again so it's used"
   convex deploy
 else
